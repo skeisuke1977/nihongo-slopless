@@ -860,5 +860,24 @@ export function runMarkdownAdjacencyTests() {
     }
   }
 
+  // A single finding runs from the first code unit of the intensifier
+  // through the last code unit of the effect, including intervening syntax.
+  const numericRanges = [
+    ['大幅に**改善**した。', '大幅に**改善'],
+    [`[大幅に](${URL})改善した。`, `大幅に](${URL})改善`],
+    [`大幅に[改善](${URL})した。`, '大幅に[改善'],
+    [`[大幅に](${URL}/very/long/path?x=1)改善した。`, `大幅に](${URL}/very/long/path?x=1)改善`],
+  ];
+  for (const [text, expected] of numericRanges) {
+    const index = text.indexOf('大幅に');
+    const after = prepareMarkdown(text).adjacency.after(index + '大幅に'.length, {
+      maxViewChars: 12,
+      maxSourceOffset: text.length,
+    });
+    equal(after.text, '改善した。', text);
+    const { end } = after.originalRange(0, '改善'.length);
+    equal(text.slice(index, end), expected, text);
+  }
+
   return assertions;
 }
