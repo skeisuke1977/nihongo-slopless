@@ -879,5 +879,53 @@ export function runMarkdownAdjacencyTests() {
     equal(text.slice(index, end), expected, text);
   }
 
+  {
+    const claims = text => findingsFor('no-numerics-claim', text);
+    const checkRange = (text, expected) => {
+      const hits = claims(text);
+      equal(hits.length, 1, text);
+      const index = text.indexOf(expected);
+      const hit = hits[0];
+      equal(hit.index, index, text);
+      equal(hit.length, expected.length, text);
+      equal(hit.line, text.slice(0, index).split('\n').length, text);
+      equal(hit.column, index - text.lastIndexOf('\n', index - 1), text);
+      equal(hit.excerpt.includes('example.invalid'), false, 'keep destinations out of excerpts');
+      ok(hit.excerpt.includes('改善'), 'excerpt includes the effect');
+    };
+    for (const [text, expected] of numericRanges) checkRange(text, expected);
+    for (const [, decorate] of [
+      ...DECORATIONS,
+      ['emphasis inside link', value => `[_${value}_](${URL})`],
+    ]) {
+      for (const phrase of [
+        `${decorate('大幅に')}改善`,
+        `大幅に${decorate('改善')}`,
+        decorate('大幅に改善'),
+      ]) {
+        const range = phrase.slice(phrase.indexOf('大幅に'), phrase.indexOf('改善') + '改善'.length);
+        checkRange(`記録\n😀処理が${phrase}した。`, range);
+        equal(claims(`${phrase}したかどうかを確認する。`).length, 0, phrase);
+        equal(claims(`${phrase}しているかどうかを確認する。`).length, 0, phrase);
+        equal(claims(`処理時間が前年比で${phrase}した。`).length, 0, phrase);
+      }
+    }
+    const longLink = `[大幅に](${URL}/${'a'.repeat(512)})改善した。`;
+    checkRange(longLink, longLink.slice(1, longLink.indexOf('した')));
+    ok(claims(longLink)[0].excerpt.length < 40, 'redacted long URL stays compact');
+    checkRange('大幅に**改善**したかどうかを調べ、劇的に改善した。', '劇的に改善');
+    checkRange('大幅に**abcdefghij**改善した。', '大幅に**abcdefghij**改善');
+    for (const text of [
+      '大幅に**abcdefghijk**改善した。',
+      '大幅に`注`改善した。',
+      '大幅に<!--注-->改善した。',
+      '大幅に![例](img)改善した。',
+      '大幅に。改善した。',
+      '大幅に、**改善**した。',
+      '「大幅に**改善**した」と述べた。',
+      '大幅に**改善**の有無を確かめた。',
+    ]) equal(claims(text).length, 0, text);
+  }
+
   return assertions;
 }
