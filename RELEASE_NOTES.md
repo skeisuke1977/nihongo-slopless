@@ -1,29 +1,38 @@
 # nihongo-slopless v0.1.0 公開ベータ
 
-`nihongo-slopless` は、日本語Markdownや日本語テキストの弱い主張、根拠不足、抽象的な締め、応答残骸、未編集の痕跡を、決定論的な編集候補として返す散文リンターです。
+`nihongo-slopless` は、日本語の Markdown やテキストで見直したい箇所を、行番号と修正のヒントを添えて返す散文リンターです。たとえば「期限までにご対応ください」という案内文で、読者が何をすればよいのかを確認できます。
 
-AI生成判定器、著者推定器、採点器、不正認定器ではありません。
+同じ入力と設定には同じ指摘を返します。AI 利用の判定や著者の推定、文章の採点は行いません。
 
 ## 主な内容
 
-- Node.js 20以上で動く依存なしCLI
-- JSON / SARIF出力
-- `general`, `business`, `technical`, `research`, `public`, `web`, `agent-output`, `minimal`, `strict` profile
-- コード、HTMLコメント、front matter、inline code、disable範囲を外した安全な抜粋生成
-- Codex向け `docs/codex.md`、`examples/AGENTS.md`、Skill例
-- 自作seedによる回帰評価と公開前監査
+- 27 個のルールと、案内文、業務文書、研究文書などに合わせた 9 種類のプロファイル
+- ファイル、フォルダ、標準入力の検査と JSON / SARIF 出力
+- 依頼の対象が不明な箇所や、数値や出典を補いたい主張の指摘
+- 部分否定、条件節、Markdown の強調やリンクを考慮した判定
+- Codex で使える `examples/AGENTS.md` と Skill の例
 
 ## 使い方
 
+Node.js 20 以上と npm を使用します。次の例はファイルを用意せずに実行できます。
+
 ```bash
-npx -y nihongo-slopless@latest "docs/**/*.md" --profile general --pretty
+echo "対象者は期限までにご対応ください。" | npx -y nihongo-slopless@0.1.0 - --profile public --pretty --fail-on off
 ```
+
+手元の文書を確認するときは `draft.md` を実際のファイル名に置き換えてください。
+
+```bash
+npx -y nihongo-slopless@0.1.0 draft.md --profile general --pretty --fail-on off
+```
+
+GitHub からソースを取得した場合は、リポジトリのルートで `node bin/nihongo-slopless.mjs examples/sloppy.md --pretty --fail-on off` を実行できます。
 
 ## 注意
 
 - 指摘数は品質点ではありません。
 - `agent-output` はAI利用の推定ではありません。
-- goldsetの評価値は自己作成seedに対する回帰確認であり、一般性能ではありません。
+- 自作の検証データ 263 件で回帰テストを行いました。実際の原稿での検出精度は文書の種類や設定によって変わります。
 - globは簡易対応です。brace展開や文字クラスは対象外です。
 
 ## 謝辞

@@ -1,6 +1,5 @@
 // placeholder ルールの追加検証ケース。
-// run-tests.mjs は変更しない方針のため、本ファイルは reports/dispatch/placeholder.check.mjs
-// から読み込んで個別に検証する。
+// 個別検証用の名前付きエクスポートと、共通ローダー用の配列を提供する。
 //
 // expect: 'rule'  → placeholder ルールが少なくとも 1 件検出されることを期待する。
 // expect: 'norule' → placeholder ルールが 1 件も検出されないことを期待する。
@@ -187,3 +186,8 @@ export const placeholderCases = [
     origin: 'profile-boundary',
   },
 ];
+
+export default placeholderCases.map(({ expect, ...entry }) => {
+  if (expect !== 'rule' && expect !== 'norule') throw new Error(`Unknown expectation: ${expect}`);
+  return { ...entry, expect: expect === 'rule' };
+});
