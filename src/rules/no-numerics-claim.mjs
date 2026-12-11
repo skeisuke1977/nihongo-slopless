@@ -146,16 +146,20 @@ export const rule = {
       for (const match of matches) {
         const relativeIndex = match.index;
         const intensifier = match[0];
-        const tail = sentenceText.slice(relativeIndex + intensifier.length);
-
-        // 強度語の直後 (連結助詞などを挟まず) に効果語が来ているかを確認する。
-        // 強度語の直後12文字以内に効果語が出現する場合のみ「効果主張」と見なす。
-        const proximityWindow = tail.slice(0, 12);
+        const index = sentence.start + relativeIndex;
+        // 強度語の後の可視12文字で効果語を探し、その後の非断定表現も読む。
+        const proximity = 12;
+        const after = doc.adjacency.after(index + intensifier.length, {
+          maxViewChars: proximity + 'しているかどうか'.length,
+          maxSourceOffset: sentence.end,
+        });
+        const proximityWindow = after.text.slice(0, proximity);
         const effectMatch = effectRegex.exec(proximityWindow);
         if (!effectMatch) continue;
 
         const between = proximityWindow.slice(0, effectMatch.index);
-        const effectTail = tail.slice(effectMatch.index + effectMatch[0].length);
+        const effectEnd = effectMatch.index + effectMatch[0].length;
+        const effectTail = after.text.slice(effectEnd);
         if (crossesClaimBoundary(between)) continue;
         if (bridgesConceptNoun(between)) continue;
         if (isNonAssertedEffectTail(effectTail)) continue;
@@ -171,9 +175,11 @@ export const rule = {
         if (evidenceRegex && evidenceRegex.test(contextText)) continue;
         if (hasEvidenceMarker(contextText)) continue;
 
+        // 指摘は強度語から効果語までの連続した原文範囲に戻す。
+        const { end } = after.originalRange(effectMatch.index, effectEnd);
         findings.push({
-          index: sentence.start + relativeIndex,
-          length: intensifier.length + effectMatch.index + effectMatch[0].length,
+          index,
+          length: end - index,
           message: '強度の修飾語に対して、数値、期間、対比、出典が見当たりません。どれだけ、いつから、何と比べたのかを補えるか確認してください。',
         });
 
