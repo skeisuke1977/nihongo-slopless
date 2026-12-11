@@ -17,10 +17,16 @@
 
 ## 5分で試す
 
-依存パッケージはない。Node.js 20以上で、まずサンプルと対象文書を確認する。GitHub から clone したソースチェックアウトでは、開発者向け確認として `npm test` も実行できる。
+Node.js 20 以上と npm があれば、確認したい文書のあるフォルダで実行できる。`draft.md` を実際のファイル名に置き換える。
 
 ```bash
-node bin/nihongo-slopless.mjs examples/sloppy.md --pretty
+npx -y nihongo-slopless@0.1.0 draft.md --profile minimal --pretty --fail-on off
+```
+
+以下は GitHub から取得したリポジトリで実行する。追加の依存パッケージはない。
+
+```bash
+node bin/nihongo-slopless.mjs examples/sloppy.md --pretty --fail-on off
 node bin/nihongo-slopless.mjs "docs/**/*.md" --profile minimal --pretty --fail-on off
 ```
 

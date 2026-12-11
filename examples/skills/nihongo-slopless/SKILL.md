@@ -22,16 +22,16 @@ description: 日本語Markdownや日本語テキストをレビューすると�
 
 ## 基本コマンド
 
-公開前またはローカル開発中は次を使う。
+このリポジトリの開発中は次を使う。
 
 ```bash
 node bin/nihongo-slopless.mjs "docs/**/*.md" --profile agent-output --format json --output .nihongo-slopless.json --fail-on off
 ```
 
-npm公開後は、同じ用途で `npx` から実行できる。
+ほかのプロジェクトでは次を使う。
 
 ```bash
-npx -y nihongo-slopless@latest "docs/**/*.md" --profile agent-output --format json --output .nihongo-slopless.json --fail-on off
+npx -y nihongo-slopless@0.1.0 "docs/**/*.md" --profile agent-output --format json --output .nihongo-slopless.json --fail-on off
 ```
 
 ## 出力の扱い

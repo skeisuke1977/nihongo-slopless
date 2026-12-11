@@ -13,7 +13,7 @@
   },
   "homepage": "https://github.com/skeisuke1977/nihongo-slopless#readme",
   "bin": {
-    "nihongo-slopless": "./bin/nihongo-slopless.mjs"
+    "nihongo-slopless": "bin/nihongo-slopless.mjs"
   },
   "files": [
     "ACKNOWLEDGEMENTS.md",
@@ -29,7 +29,10 @@
     "docs/rules.md",
     "docs/troubleshooting.md",
     "docs/validation-plan.md",
-    "examples/",
+    "examples/AGENTS.md",
+    "examples/clean.md",
+    "examples/sloppy.md",
+    "examples/skills/nihongo-slopless/SKILL.md",
     "RELEASE_NOTES.md",
     "RELEASE_CHECKLIST.md",
     "SECURITY.md",

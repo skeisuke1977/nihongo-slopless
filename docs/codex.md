@@ -4,16 +4,16 @@
 
 ## 最小コマンド
 
-公開前またはローカル開発中は、リポジトリ内のCLIを直接使う。
+npm から実行する場合は、確認対象のプロジェクトで次を実行する。
+
+```bash
+npx -y nihongo-slopless@0.1.0 "docs/**/*.md" --profile agent-output --pretty --fail-on off
+```
+
+このリポジトリを開発するときは、手元の CLI を直接使う。以降の例もリポジトリのルートで実行する。
 
 ```bash
 node bin/nihongo-slopless.mjs "docs/**/*.md" --profile agent-output --pretty --fail-on off
-```
-
-npm公開後は、同じ用途で `npx` から実行できる。
-
-```bash
-npx -y nihongo-slopless@latest "docs/**/*.md" --profile agent-output --pretty --fail-on off
 ```
 
 JSONをCodexに読ませる場合は、出力ファイルに保存する。

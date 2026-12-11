@@ -1,8 +1,28 @@
 # nihongo-slopless
 
-**日本語 Markdown の弱い文章の癖を、決定論的な編集候補として返す散文リンターです。**
+**日本語の Markdown やテキストを読み、書き手が見直せる箇所を JSON または SARIF で返すコマンドラインツールです。**
 
-これは**AIが書いたかどうかを判定する道具ではありません**。目的は、AI由来でも人間由来でも起こりうる、弱い文章の癖を見つけることです。
+同じ入力と設定には同じ指摘を返します。AI が書いたかどうかは判定しません。
+
+## すぐ試す
+
+Node.js 20 以上と npm があれば、手元のファイルを [npm の公開ベータ](https://www.npmjs.com/package/nihongo-slopless) で確認できます。`draft.md` は確認したいファイル名に置き換えてください。
+
+```bash
+npx -y nihongo-slopless@0.1.0 draft.md --profile general --pretty --fail-on off
+```
+
+案内文には `--profile public` を指定します。次の例では、何に対応すればよいかが読み取れないため、`reader-action-missing` が「ご対応ください」を指摘します。
+
+```bash
+echo "対象者は期限までにご対応ください。" | npx -y nihongo-slopless@0.1.0 - --profile public --pretty --fail-on off
+```
+
+たとえば「申請書の氏名欄を確認し、金曜日までに窓口に提出してください」と書けば、読者は次の行動を決められます。指摘を採用するかは書き手が判断してください。
+
+`--fail-on off` を付けると、指摘があっても終了コードは 0 です。ファイルが見つからないなどの実行エラーは 2 です。
+
+## 見直せる箇所
 
 - 抽象語が多く、具体性がない
 - 「今後の発展が期待される」のように、成果や次の行動が読み取りにくい締めがある
@@ -13,10 +33,10 @@
 
 本プロジェクトは、英語Markdown向けの [Slopless](https://github.com/seochecks-ai/slopless) が示した「決定論的な散文リンター」という設計思想に影響を受け、日本語文書向けに独立実装した公開ベータです。英語版のtextlintルールをそのまま翻訳したものではなく、日本語の文体、根拠提示、チャット応答残骸、校務・研究・広報文書で起こりやすい弱さを編集候補として扱います。
 
-## このプロジェクトの本丸
+## 想定している使い方
 
-- **本丸 1: 手元の汎用 CLI** — Markdown とプレーンテキストに対して、決定論的な品質指摘を JSON で返す。個人が日常的に手元で動かすことを最優先に設計。
-- **本丸 2: AI 時代の品質管理レイヤー** — AIエージェント出力や公開前草稿も、AI利用推定ではなく文章品質の確認対象として扱う。チャット応答の残骸、未編集の兆候、根拠不足を、決定論的な編集候補として出す。
+- 自分の原稿を手元で読み返すときに、文が長すぎる箇所や根拠を補いたい箇所を探します。
+- AI エージェントを使って草稿を作成した後に、チャットの返答や未記入の項目が残っていないかを確認します。
 
 ### 要件外として整理しているもの
 
@@ -40,11 +60,13 @@ GitHub Actions の公式テンプレート配布は v0.1.0 の範囲外です。
 
 `nihongo-slopless` は [Slopless](https://github.com/seochecks-ai/slopless) の設計思想に着想を得ています。コードベース、ルール実装、検証データは日本語文書向けに本リポジトリで独立に整備しています。詳しくは `ACKNOWLEDGEMENTS.md` を参照してください。
 
-## すぐ試す
+## GitHub のソースから試す
 
-依存パッケージはありません。Node.js 20以上だけで動きます。
+Node.js 20 以上で動作し、追加の依存パッケージはありません。サンプルには指摘対象があるため、既定の終了コードは 1 です。
 
 ```bash
+git clone https://github.com/skeisuke1977/nihongo-slopless.git
+cd nihongo-slopless
 node bin/nihongo-slopless.mjs examples/sloppy.md --pretty
 ```
 
@@ -85,7 +107,7 @@ Codexが日本語Markdownを新規作成または大きく編集した後は、�
 node bin/nihongo-slopless.mjs "docs/**/*.md" --profile agent-output --pretty --fail-on off
 ```
 
-npm公開後は、同じ用途で `npx -y nihongo-slopless@latest ...` も使えます。詳しいJSON handoff、SARIF利用、AGENTS雛形、Skill例は `docs/codex.md` を参照してください。
+npm から最新版を使う場合は `node bin/nihongo-slopless.mjs` を `npx -y nihongo-slopless@latest` に置き換えます。[Codex での使い方](docs/codex.md)、[AGENTS.md の例](examples/AGENTS.md)、[Skill の例](examples/skills/nihongo-slopless/SKILL.md) も参照してください。
 
 ### ドッグフード
 
@@ -315,17 +337,13 @@ textlint風コメントも読めます。
 
 検証計画は `docs/validation-plan.md` にあります。公開資料を使う反復検証は `docs/open-corpus-loop.md`、manifest例は `validation/open-corpus-manifest.example.jsonl` を参照してください。manifestに固定した資料の取得とローカル最小抽出には `node scripts/fetch-open-corpus.mjs --dry-run` から使えます。第三者本文は原則としてnpm公開物に同梱せず、検出数をAI判定や文章スコアに使いません。
 
-## npm公開ベータの配布境界
+## npm パッケージの内容
 
-公開ベータでは、npmパッケージだけを見てもCLI、設定、公開docs、examplesの役割が分かる状態を目指します。配布対象は `package.json` の `files` で固定し、内部運用ログ、ローカル検証データ、第三者本文、生成済みレビュー成果物、開発用テスト fixture は含めません。
+CLI、設定、利用ガイド、サンプル、Codex 向けの例を同梱しています。配布対象は `package.json` の `files` で指定しています。内部の作業記録や手元の原稿、開発用の `test/` と `validation/` は同梱しません。
 
-GitHub Actions の公式テンプレート配布は v0.1.0 の範囲外です。ただし、SARIF 出力を使った連携の考え方と参考例は `docs/ci-sarif.md` に置いています。GitHub から clone したソースチェックアウトで回す最小確認は `npm test`、評価とdocs lintを含む公開前確認は `npm run check` で実行します。
+ルールのテストや評価を行う場合は [GitHub のソース](https://github.com/skeisuke1977/nihongo-slopless) で `npm run check` を実行してください。配布パッケージ内では `npm test` は CLI の動作確認に切り替わり、`npm run evaluate` は検証データがないことを表示して終了します。
 
-npm配布する場合の梱包対象は `package.json` の `files` で固定しています。`npm pack --dry-run --json` で、内部開発設定、ローカル運用ログ、run記録、非公開validation、ローカルcorpus、生成済みreview bundle、開発用の `test/` と `validation/` が含まれないことを確認します。`docs/` は公開利用に必要な文書だけを明示列挙します。Codex向けには `docs/codex.md`、`examples/AGENTS.md`、`examples/skills/nihongo-slopless/SKILL.md` を同梱します。
-
-`npm test`、`npm run evaluate`、`npm run check` の full check は、GitHub から clone したソースチェックアウトで実行する開発者向け確認です。npm パッケージ本体は利用者向けの CLI 配布を優先し、開発用の `test/` と `validation/` は同梱しません。npm package 内で `npm test` を実行した場合は CLI smoke check に切り替え、`npm run evaluate` は検証seedが同梱されていないことを明示して終了します。
-
-`package.json` の `repository`, `bugs`, `homepage` は、公開先として `https://github.com/skeisuke1977/nihongo-slopless` を指します。公開前に、GitHub上でリポジトリとIssueページが実在することを `RELEASE_CHECKLIST.md` に沿って確認してください。
+誤検出や見逃しは [Issues](https://github.com/skeisuke1977/nihongo-slopless/issues) に、使用したバージョン、プロファイル、期待した結果を添えてお知らせください。原稿や機密情報の代わりに、現象を再現できる短い例文を使ってください。
 
 ## ライセンス
 

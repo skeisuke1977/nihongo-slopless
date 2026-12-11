@@ -5,6 +5,7 @@ node_modules/
 .nihongo-slopless-findings/
 coverage/
 AGENTS.md
+!examples/AGENTS.md
 HANDOFF.md
 .agents/
 .github/
