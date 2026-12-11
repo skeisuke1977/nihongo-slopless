@@ -24,6 +24,7 @@
     "nihongo-slopless/unscoped-generalization": "error",
     "nihongo-slopless/no-numerics-claim": "error",
     "nihongo-slopless/deadline-missing": "error",
+    "nihongo-slopless/reader-action-missing": "warning",
     "nihongo-slopless/over-possibility": "error",
     "nihongo-slopless/unclear-deictic": "error"
   }

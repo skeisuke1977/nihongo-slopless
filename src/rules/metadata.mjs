@@ -160,6 +160,15 @@ export const ruleMetadata = freezeMetadata([
     profiles: ['general', 'business', 'technical', 'research', 'public', 'web', 'agent-output', 'strict'],
   },
   {
+    id: 'nihongo-slopless/reader-action-missing',
+    category: 'agency-action',
+    severity: 'warning',
+    goal: '読者への確認・対応依頼で、対象や次の行動が本文だけでは見えにくい箇所を検出する',
+    notGoal: '依頼文や敬語表現そのものを否定すること、読者の意図や著者を推定することではない',
+    fixHint: '対象や具体的な行動に加えて、必要なら期限、連絡先、手順を補えるか確認する',
+    profiles: ['business', 'technical', 'public', 'web', 'agent-output', 'strict'],
+  },
+  {
     id: 'nihongo-slopless/same-ending',
     category: 'surface-readability',
     severity: 'info',

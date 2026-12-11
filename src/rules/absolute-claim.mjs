@@ -80,6 +80,15 @@ const negatedOutlookExclusions = [
   '^完全に[^。！？\\n]{0,28}(?:未来|状態|形|こと|可能性)[^。！？\\n]{0,24}(?:期待できません|期待できない|見込めません|見込めない|考えにくい|難しい)',
 ];
 
+// 未達の段階説明、保証を主張していないという限定、全量の作業は不要という条件。
+// 読点・文境界・別の断定語・code等の障壁を越えて否定を流用しない。
+const localNegatedClaimExclusions = [
+  // 「を」に続く単独の動作と読点を要求し、別の動作の否定を流用しない。
+  '^(?:すべて|全て)を(?:最初から|一度に|一括で|まとめて)?(?:[一-龯々]{1,8}し|作り直さ|やり直さ|取り替え)なくても[、,]',
+  '^完全に[^、,。！？!?\\n「」]{1,32}段階(?:に|へ)(?:は|も)?未達(?:としている|です|である|だ)?(?=が[、,]|[、,。！？!?]|$)',
+  '^必ず[^、,。！？!?\\n「」]{1,32}と(?:も|は)して(?:いない|いません)(?=が[、,]|[、,。！？!?]|$)',
+];
+
 // 新規: カギ括弧内の概念名や問いは、本文の主張ではなく分析対象なので除外。副作用: 同形の引用内断定を一部拾わない。
 const inlineQuotedConceptExclusions = [
   '「[^」。！？\\n]{0,20}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|100%|１００％)[^」。！？\\n]{0,20}(?:言葉|表現|概念|条件|前提|問い|問題|ラベル)」(?:が|は|を|と|の|に)',
@@ -189,6 +198,19 @@ function matchesAround(aroundText, regexes) {
   return regexes.some(re => re.test(aroundText));
 }
 
+function matchesLocalNegation(doc, match, sourceEnd, claimRegex, exclusions) {
+  if (exclusions.length === 0) return false;
+  const after = doc.adjacency.after(match.index + match[0].length, {
+    maxViewChars: 64,
+    maxSourceOffset: sourceEnd,
+  });
+  const nextClaim = findAll(after.text, claimRegex)[0];
+  const suffix = nextClaim ? after.text.slice(0, nextClaim.index) : after.text;
+  // 打ち切り位置を文末と誤認して、未達ではない等を途中で除外しない。
+  const boundary = nextClaim || !after.complete ? '\uE000' : '';
+  return matchesAfter(match[0] + suffix + boundary, exclusions);
+}
+
 function matchesAtCurrentPosition(
   doc,
   matchIndex,
@@ -266,6 +288,7 @@ export const rule = {
     selfReferentialQuoteExclusions,
     conditionNounPhraseExclusions,
     negatedOutlookExclusions,
+    localNegatedClaimExclusions,
     inlineQuotedConceptExclusions,
     scopedAudienceExclusions,
     operationalRequirementExclusions,
@@ -294,6 +317,7 @@ export const rule = {
     const selfReferentialRegexes = buildRegexList(options.selfReferentialQuoteExclusions);
     const conditionNounPhraseRegexes = buildRegexList(options.conditionNounPhraseExclusions);
     const negatedOutlookRegexes = buildRegexList(options.negatedOutlookExclusions);
+    const localNegatedClaimRegexes = buildRegexList(options.localNegatedClaimExclusions);
     const inlineQuotedConceptRegexes = buildRegexList(options.inlineQuotedConceptExclusions);
     const scopedAudienceRegexes = buildRegexList(options.scopedAudienceExclusions);
     const operationalRequirementRegexes = buildRegexList(options.operationalRequirementExclusions);
@@ -314,6 +338,8 @@ export const rule = {
       const relativeIndex = Math.max(0, match.index - contextStart);
 
       if (isExcludedMatch(context, relativeIndex, matchText, exclusions, contextExclusions)) return false;
+
+      if (matchesLocalNegation(doc, match, contextStart + context.length, regex, localNegatedClaimRegexes)) return false;
 
       // 行コンテキスト判定: 行頭が引用ブロック or 見出しなら除外
       const line = lineContextAt(doc.maskedText, match.index);
