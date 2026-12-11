@@ -24,6 +24,7 @@
     "nihongo-slopless/unscoped-generalization": false,
     "nihongo-slopless/no-numerics-claim": false,
     "nihongo-slopless/deadline-missing": false,
+    "nihongo-slopless/reader-action-missing": false,
     "nihongo-slopless/over-possibility": false,
     "nihongo-slopless/unclear-deictic": false
   }

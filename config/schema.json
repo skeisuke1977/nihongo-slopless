@@ -47,6 +47,8 @@
           "actorless-action",
           "nihongo-slopless/deadline-missing",
           "deadline-missing",
+          "nihongo-slopless/reader-action-missing",
+          "reader-action-missing",
           "nihongo-slopless/same-ending",
           "same-ending",
           "nihongo-slopless/repeated-connectors",

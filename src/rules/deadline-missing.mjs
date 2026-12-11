@@ -113,6 +113,8 @@ const sentenceExclusionPatterns = [
 // 例: 改善することができる / 進めることが重要である / 整備する方針です
 // 「ためのN」「ためには」は構造補助節(目的・条件節)であって主節の対応要求ではない。
 const actionSuffixExclusionPatterns = [
+  // 直後に読点まで続く条件節だけを除外し、主節の別の対応宣言は残す。
+  '(?:とき|時|場合)(?:には|に|は)?[、,]',
   'ことができる',
   'こと(?:が|は)(?:重要|必要|有効|有益|適切|望ましい|可能)(?:である|です)?',
   '(?:方針|方向性)(?:です|である)',
@@ -153,6 +155,13 @@ const technicalCorrespondenceAfterPatterns = [
   '\\{\\{<',
   '`',
   '[A-Za-z][A-Za-z0-9_-]*',
+];
+
+// 「自らを改善するAI/システム」は対象の性質を説明する連体節。
+// 「自らを改善する予定」や、別の「整備する」等の対応宣言は除外しない。
+const selfImprovementBeforePatterns = ['自らを'];
+const selfImprovementAfterPatterns = [
+  '(?:AI|システム)(?=の|が|は|を|に|と|も|で|[、,。！？!?]|$)',
 ];
 
 // 引用ブロックは sentence.structureKind === 'quote' で判定する。
@@ -199,6 +208,8 @@ export const rule = {
     learningProgressContextPatterns,
     technicalCorrespondenceBeforePatterns,
     technicalCorrespondenceAfterPatterns,
+    selfImprovementBeforePatterns,
+    selfImprovementAfterPatterns,
     minSentenceChars: 20,
   },
   suggestion: 'いつまでに、何を完了するのかを補えるか確認してください。',
@@ -233,6 +244,8 @@ export const rule = {
       '',
       '^',
     );
+    const selfImprovementBeforeRegex = buildAnchoredRegex(options.selfImprovementBeforePatterns, '\\s*$');
+    const selfImprovementAfterRegex = buildAnchoredRegex(options.selfImprovementAfterPatterns, '', '^\\s*');
 
     const minChars = Number.isFinite(options.minSentenceChars) ? options.minSentenceChars : 20;
     const sentenceExclusionRegex = sentenceExclusionSource
@@ -333,6 +346,14 @@ export const rule = {
             (technicalCorrespondenceBeforeRegex && technicalCorrespondenceBeforeRegex.test(beforeChunk)) ||
             (technicalCorrespondenceAfterRegex && technicalCorrespondenceAfterRegex.test(afterChunk))
           )
+        ) {
+          continue;
+        }
+
+        if (
+          match[0] === '改善する' &&
+          selfImprovementBeforeRegex?.test(beforeChunk) &&
+          selfImprovementAfterRegex?.test(afterChunk)
         ) {
           continue;
         }

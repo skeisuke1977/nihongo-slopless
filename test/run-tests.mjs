@@ -10,6 +10,8 @@ import { PROFILE_NAMES, loadProfileConfig, mergeConfigs, normalizeProfileName } 
 import { VERSION } from '../src/version.mjs';
 import { runExtractorTests } from './extractor-tests.mjs';
 import { runMarkdownAdjacencyTests } from './markdown-adjacency-tests.mjs';
+import { runClaimContextTests } from './claim-context-tests.mjs';
+import { runPartialNegationTests, runConditionalClauseTests } from './partial-conditional-context-tests.mjs';
 
 function ruleIds(text, config = {}) {
   return new Set(lintText(text, { filePath: '<test>', config }).messages.map(m => m.ruleId));
@@ -601,7 +603,7 @@ assert.equal(indentedIgnoreEmptyConclusion.length, 1, 'ignore comments inside in
 assert.equal(indentedIgnoreEmptyConclusion[0].line, 2, 'indented code ignore comments should leave following prose findings visible');
 
 const metadata = listRuleMetadata();
-assert.equal(metadata.length, 26, 'all rules should expose metadata');
+assert.equal(metadata.length, 27, 'all rules should expose metadata');
 for (const item of metadata) {
   assert(item.category, `${item.id} should have category`);
   assert(item.goal, `${item.id} should have goal`);
@@ -1798,6 +1800,9 @@ assert.deepEqual(generalProfileCountsFile.countShortfalls, []);
 await runExtractorTests();
 
 const markdownAdjacencyAssertions = runMarkdownAdjacencyTests();
+console.log(`ok - claim context: ${runClaimContextTests()} assertions`);
+console.log(`ok - partial negation: ${runPartialNegationTests()} assertions`);
+console.log(`ok - conditional clause: ${runConditionalClauseTests()} assertions`);
 console.log(`ok - markdown adjacency direct assertions: ${markdownAdjacencyAssertions}`);
 
 // -------------------------------------------------------------------------

@@ -1,10 +1,10 @@
 # プロファイル監査マトリクス
 
-`config/profiles/*.json` に並ぶ 9 個のプロファイルが、`src/rules/index.mjs` に列挙された 26 ルールに対して、どの severity と options を割り当てているかを観察用に一覧化したものです。
+`config/profiles/*.json` に並ぶ 9 個のプロファイルが、`src/rules/index.mjs` に列挙された 27 ルールに対して、どの severity と options を割り当てているかを観察用に一覧化したものです。
 
 本ファイルは `scripts/profile-matrix.mjs` から生成されます。表現は観察語に寄せています。
 
-_最終生成: 2026-05-20T06:20:00.273Z_
+_最終生成: 2026-05-24T22:17:46.679Z_
 
 ## 記号
 
@@ -39,6 +39,7 @@ _最終生成: 2026-05-20T06:20:00.273Z_
 | `nihongo-slopless/excessive-politeness` [既定 w] | − | w | w | − | − | w | i | w | w |
 | `nihongo-slopless/actorless-action` [既定 w] | − | w | w | i | i | w | i | w | w |
 | `nihongo-slopless/deadline-missing` [既定 w] | − | w | w | w | w | w | w | w | e |
+| `nihongo-slopless/reader-action-missing` [既定 w] | − | − | w | w | − | w | w | w | w |
 | `nihongo-slopless/same-ending` [既定 i] | − | i | − | − | − | i | w | w | w |
 | `nihongo-slopless/repeated-connectors` [既定 i] | − | i | i | − | i | i | w | w | w |
 | `nihongo-slopless/translationese` [既定 i] | − | i | i | i | i | w | i | i | w |
@@ -68,6 +69,7 @@ _最終生成: 2026-05-20T06:20:00.273Z_
 - `nihongo-slopless/excessive-politeness`: 重い側 = 5 profile (`general`, `business`, `public` ほか)、軽い側 = `minimal`, `technical`, `research`。 例えば `general` は warning、`strict` は warning、`minimal` は off。
 - `nihongo-slopless/actorless-action`: 重い側 = 5 profile (`general`, `business`, `public` ほか)、軽い側 = `minimal`。 例えば `general` は warning、`strict` は warning、`minimal` は off。
 - `nihongo-slopless/deadline-missing`: 重い側 = `strict`、軽い側 = `minimal`。 例えば `general` は warning、`strict` は error、`minimal` は off。
+- `nihongo-slopless/reader-action-missing`: 重い側 = 6 profile (`business`, `technical`, `public` ほか)、軽い側 = `minimal`, `general`, `research`。 例えば `general` は off、`strict` は warning、`minimal` は off。
 - `nihongo-slopless/same-ending`: 重い側 = `web`, `agent-output`, `strict`、軽い側 = `minimal`, `business`, `technical`, `research`。 例えば `general` は info、`strict` は warning、`minimal` は off。
 - `nihongo-slopless/repeated-connectors`: 重い側 = `web`, `agent-output`, `strict`、軽い側 = `minimal`, `technical`。 例えば `general` は info、`strict` は warning、`minimal` は off。
 - `nihongo-slopless/translationese`: 重い側 = `public`, `strict`、軽い側 = `minimal`。 例えば `general` は info、`strict` は warning、`minimal` は off。
@@ -142,6 +144,12 @@ severity 以外で `options` を取るルールについて、プロファイル
 #### `nihongo-slopless/citation-needed`
 
 - (agent-weaker-than-general) citation-needed は agent-output(info) が general(warning) より軽い。agent-output は「強めに見る」運用想定との差。
+
+#### `nihongo-slopless/reader-action-missing`
+
+- (strict-warn-general-off) reader-action-missing は strict で warning だが general で無効化されている
+- (agent-on-general-off) reader-action-missing は agent-output で warning だが general で無効化されている
+- (default-warn-general-off) reader-action-missing はメタデータ既定が warning だが general で無効化されている
 
 #### `nihongo-slopless/unclear-deictic`
 

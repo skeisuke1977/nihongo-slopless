@@ -262,7 +262,7 @@ textlint風コメントも読めます。
 
 ## ルール一覧
 
-初期実装では次のルールを入れています。詳しくは `docs/rules.md` を参照してください。
+現在は次のルールを入れています。詳しくは `docs/rules.md` を参照してください。
 
 - `hidden-unicode-controls`
 - `placeholder`
@@ -281,6 +281,7 @@ textlint風コメントも読めます。
 - `excessive-politeness`
 - `actorless-action`
 - `deadline-missing`
+- `reader-action-missing`
 - `same-ending`
 - `repeated-connectors`
 - `translationese`

@@ -22,6 +22,7 @@ import { rule as headlineDecoration } from './headline-decoration.mjs';
 import { rule as unscopedGeneralization } from './unscoped-generalization.mjs';
 import { rule as noNumericsClaim } from './no-numerics-claim.mjs';
 import { rule as deadlineMissing } from './deadline-missing.mjs';
+import { rule as readerActionMissing } from './reader-action-missing.mjs';
 import { rule as overPossibility } from './over-possibility.mjs';
 import { rule as unclearDeictic } from './unclear-deictic.mjs';
 
@@ -45,6 +46,7 @@ export const allRules = [
   excessivePoliteness,
   actorlessAction,
   deadlineMissing,
+  readerActionMissing,
   sameEnding,
   repeatedConnectors,
   translationese,
