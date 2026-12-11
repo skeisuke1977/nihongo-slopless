@@ -214,17 +214,18 @@ const technicalStateOrVersionPattern = new RegExp(
 const timeSensitiveClaimContextPattern =
   /(?:近年|調査|研究|統計|データ(?:によれば|では|で示|から|を用い|に基づ)|利用(?:率|者|数|は|が|を|され)|使われ|採用|導入|普及|市場|シェア|投資|契約|売上|急速|多く|世界初|国内初|業界初)/u;
 
-function isTechnicalStateOrVersionMatch(text, match) {
+function isTechnicalStateOrVersionMatch(doc, sentence, match) {
   const keyword = match[0];
   if (keyword !== '現在' && keyword !== '最新') return false;
-  const tail = text.slice(match.index);
+  // 技術用語の判定だけに可視文字を使う。出典や時事性の探索範囲は変えない。
+  const after = doc.adjacency.after(sentence.start + match.index + keyword.length, {
+    maxViewChars: 64,
+    maxSourceOffset: sentence.end,
+  });
+  const tail = keyword + after.text;
   if (keyword === '現在' && tail.startsWith('現在地')) return true;
-  if (timeSensitiveClaimContextPattern.test(text)) return false;
+  if (timeSensitiveClaimContextPattern.test(sentence.text)) return false;
   return technicalStateOrVersionPattern.test(tail);
-}
-
-function isCitationClaimMatch(text, match) {
-  return !isTechnicalStateOrVersionMatch(text, match);
 }
 
 export const rule = {
@@ -243,7 +244,7 @@ export const rule = {
       const sentence = sentences[i];
       const text = sentence.text;
       const matches = [...text.matchAll(regex)]
-        .filter(match => isCitationClaimMatch(text, match));
+        .filter(match => !isTechnicalStateOrVersionMatch(doc, sentence, match));
       if (matches.length === 0) continue;
 
       // 同一文内に強い出典 (URL, 著者年, 表番号, データ) があれば抑制。

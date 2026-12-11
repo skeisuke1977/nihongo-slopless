@@ -823,5 +823,42 @@ export function runMarkdownAdjacencyTests() {
     'parenthesized terminal custom suffix matches complete view',
   );
 
+  // Only the local technical usage can suppress a claim. A link by itself
+  // is not a source, and a second keyword keeps its own original range.
+  {
+    const citations = text => findingsFor('citation-needed', text);
+    for (const [name, decorate] of [
+      ...DECORATIONS,
+      ['emphasis inside link', value => `[_${value}_](${URL})`],
+    ]) {
+      for (const [keyword, rest] of [
+        ['現在', 'の設定値を確認する。'],
+        ['現在', '地を表示する。'],
+        ['最新', 'のバージョンを選ぶ。'],
+      ]) {
+        equal(citations(decorate(keyword) + rest).length, 0, `${name}: ${keyword}${rest}`);
+      }
+      const claim = `確認😀\n集計では、${decorate('現在')}の設定が多くの端末で使われている。`;
+      const hits = citations(claim);
+      equal(hits.length, 1, `${name}: time-sensitive claim`);
+      equal(hits[0].index, claim.indexOf('現在'), name);
+      equal(hits[0].line, 2, name);
+      equal(hits[0].column, claim.indexOf('現在') - claim.indexOf('\n'), name);
+      equal(hits[0].length, '現在'.length, name);
+
+      const mixed = `${decorate('現在')}の設定値を確認し、${decorate('最新')}の手順を試す。`;
+      deepEqual(citations(mixed).map(m => m.index), [mixed.indexOf('最新')], name);
+    }
+    for (const text of [
+      '現在の`例`設定値を確認する。',
+      '現在の<!--注-->設定値を確認する。',
+      '現在の状況を記す。設定値を表示する。',
+      `[現在](${URL}/設定)の状況を記す。`,
+      `[現在](${URL})の${'あ'.repeat(19)}設定値を確認する。`,
+    ]) {
+      equal(citations(text).length, 1, text);
+    }
+  }
+
   return assertions;
 }
