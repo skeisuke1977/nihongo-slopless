@@ -80,5 +80,53 @@ export function runClaimContextTests() {
   check('absolute-claim', '照合は必ず成功する。担当者が承認するともしていない。', ['必ず']);
   check('absolute-claim', '照合が必ず成功する`注`ともしていない。', ['必ず']);
   check('absolute-claim', `検証装置は完全に${'手順'.repeat(35)}する段階には未達としている。`, ['完全に']);
+
+  // 表示用の値だけを除外し、同じ文に残る保証の原文位置も確かめる。
+  for (const decorate of decorations) {
+    check('absolute-claim', `印刷前に${decorate('表示倍率')}を${decorate('100%')}${decorate('に設定')}した。`, []);
+    check('absolute-claim', `グラフの${decorate('縦軸の上限')}を${decorate('１００％')}に変更した。`, []);
+    const mixed = `校正用😀\n表示倍率を${decorate('100%')}に戻せば、かすれた文字も${decorate('100%')}読み取れる。`;
+    const [guarantee] = check('absolute-claim', mixed, ['100%']);
+    assert.equal(guarantee.index, mixed.lastIndexOf('100%'));
+    assert.equal(guarantee.line, 2);
+    assert.equal(guarantee.column, guarantee.index - mixed.indexOf('\n'));
+    assertions += 3;
+  }
+  for (const text of [
+    '初期値が１００％の項目だけを一覧にした。',
+    '校正刷りには充電表示が100%の画面を載せた。',
+    'グラフの縦軸は下限を0%、上限を１００％に設定した。',
+    '図の横軸の最小値を 20%、最大値を 100% に設定した。',
+    '横軸の目盛りを0%から１００％まで十等分した。',
+    '目盛りの右端にある数値は１００％です。',
+    '表示欄には達成率の上限値として「100%」と入力する。',
+    '縦軸の目盛りを 0% から 100% まで振った。',
+    'ブラウザのズーム倍率を「100%」に設定した。',
+    '表示倍率は100%で、今回の回収率（8枚中8枚）は100%だった。',
+  ]) check('absolute-claim', text, []);
+  for (const text of [
+    'この設定なら資料の判読率は100%です。',
+    '画面の表示倍率は100%を保証する。',
+    '設定画面を開けば100%問題を解決できる。',
+    '目盛りが示す成功率は100%です。',
+    'ズームを活用すると誤記を100%発見できる。',
+    '初期値を記入すると合格率が100%になる。',
+    '設定欄にある上限は100%に設定した。',
+    'この設定で処理完了率は100%に達します。',
+    'グラフでは次期の成功率を100%に設定している。',
+    '来期の市場の拡大率は100%です。',
+    '表示倍率を変えれば100%の利用者が読める。',
+    '表示倍率は別途決める。100%である。',
+  ]) check('absolute-claim', text, ['100%']);
+  for (const barrier of ['`注`', '<!-- 注 -->']) {
+    check('absolute-claim', `表示倍率を${barrier}100%に戻す。`, ['100%']);
+    check('absolute-claim', `表示倍率は100%${barrier}正確だ。`, ['100%']);
+  }
+  const beforeSetting = '見本と100%一致するので、印刷倍率を100%に設定してください。';
+  const [copyClaim] = check('absolute-claim', beforeSetting, ['100%']);
+  assert.equal(copyClaim.index, beforeSetting.indexOf('100%'));
+  assertions += 1;
+  check('absolute-claim', '表示倍率を100%に戻す。', ['100%'], { ignoreDisplayPercentages: false });
+  check('absolute-claim', '回答者は8人中8人で、回答率は100%だった。', [], { ignoreDisplayPercentages: false });
   return assertions;
 }

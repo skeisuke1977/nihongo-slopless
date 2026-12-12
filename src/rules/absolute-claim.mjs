@@ -36,6 +36,37 @@ const numericMeasureExclusions = [
   '^(?:100%|１００％)\\s*(?:手数料|出典|気)',
 ];
 
+// 表示の対象と値の使い方を、現在の「100%」の両側で確認する。
+// 「この設定なら成功率は100%」や単なる「上限」は対象に含めない。
+const zoomLabel = /(?:表示倍率|印刷倍率|ズーム(?:倍率|率)?|拡大縮小率|(?:画面|画像|表示|印刷)の(?:倍率|拡大率))$/u;
+const scaleLabel = /(?:[縦横XYxy]軸(?:の目盛り?)?|目盛り?)(?:の(?:上限値?|最大値|範囲|右端|左端|上端|下端)(?:にある数値)?)?$/u;
+const scaleLimit = /(?:(?:グラフ|スライダー|ゲージ|表示欄)の|[縦横XYxy]軸[はの](?:下限値?|最小値)[をは] *[0-9]{1,3}%[、,] *)(?:上限値?|最大値)$/u;
+const screenLabel = /(?:充電表示|残量表示|残量計|バッテリー残量|進捗表示|進捗バー|表示値|初期値)$/u;
+const displayOperation = /^(?:に(?:設定|変更|固定|戻(?:す|し|された|せば)|合わせ|する|します|した|して|すれば)|を(?:指定|選択|設定)|と(?:入力|表示))/u;
+const displayState = /^(?:(?:です|だ|である|でした|だった)?(?:[。！？!?、,]|$)|(?:だが|ですが|で)[、,]|の(?:まま|とき|場合|画面|項目)|で(?:表示|印刷))/u;
+
+function isDisplayPercentage(doc, match, start, end) {
+  const before = doc.adjacency.before(match.index, { maxViewChars: 40, minSourceOffset: start });
+  const after = doc.adjacency.after(match.index + match[0].length, { maxViewChars: 20, maxSourceOffset: end });
+  let left = before.text.normalize('NFKC').trimEnd();
+  // コードや読み取り範囲の端を文末とみなさない。
+  let right = after.text.trimStart() + (after.complete ? '' : '\uE000');
+  if (left.endsWith('「') && right.startsWith('」')) {
+    left = left.slice(0, -1).trimEnd();
+    right = right.slice(1).trimStart();
+  }
+
+  // 目盛りを0%から100%まで区切る。「まで」だけで成果の保証を消さない。
+  const label = left.replace(/(?:には|[はがをに:])$/u, '').trimEnd();
+  if (right.startsWith('まで')) {
+    const axis = left.replace(/ *[0-9]{1,3}% *から$/u, '').replace(/[はがを]$/u, '').trimEnd();
+    return scaleLabel.test(axis);
+  }
+  if (right.startsWith('と入力') && /表示欄には?(?:[一-龯]{1,6}率の)?上限値?として$/u.test(left)) return true;
+  if (!displayOperation.test(right) && !displayState.test(right)) return false;
+  return zoomLabel.test(label) || scaleLabel.test(label) || scaleLimit.test(label) || screenLabel.test(label);
+}
+
 const boundedNumberPattern = '(?:[0-9０-９]+|[一二三四五六七八九十百]+)';
 const boundedCounterPattern = '(?:つ|個|件|人|名|校|社|台|本|枚|冊|組|群|種類|項目|値|選択肢|回答|ケース)';
 const boundedOperandPattern = `${boundedNumberPattern}${boundedCounterPattern}`;
@@ -317,6 +348,7 @@ export const rule = {
     closedArithmeticPercentageBeforeExclusions,
     percentageComparisonAfterExclusions,
     ignoreObservedPercentages: true,
+    ignoreDisplayPercentages: true,
     hedgedAdverbExclusions,
     negatedAbsoluteExclusions,
     selfReferentialQuoteExclusions,
@@ -411,6 +443,7 @@ export const rule = {
 
       if (matchText === '100%' || matchText === '１００％') {
         const end = contextStart + context.length;
+        if (options.ignoreDisplayPercentages && isDisplayPercentage(doc, match, contextStart, end)) return false;
         if (options.ignoreObservedPercentages && isObservedPercentage(doc, match, contextStart, end)) return false;
         if (matchesAtCurrentPosition(
           doc,
