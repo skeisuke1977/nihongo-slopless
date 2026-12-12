@@ -31,7 +31,7 @@ node bin/nihongo-slopless.mjs "docs/**/*.md" --profile agent-output --format jso
 ほかのプロジェクトでは次を使う。
 
 ```bash
-npx -y nihongo-slopless@0.1.0 "docs/**/*.md" --profile agent-output --format json --output .nihongo-slopless.json --fail-on off
+npx -y nihongo-slopless@0.1.1 "docs/**/*.md" --profile agent-output --format json --output .nihongo-slopless.json --fail-on off
 ```
 
 ## 出力の扱い
