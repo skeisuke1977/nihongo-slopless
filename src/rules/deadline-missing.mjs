@@ -48,7 +48,17 @@ const actionPredicates = [
   '拡充(?:する|していく|する予定|していく予定)',
 ];
 
-// 期限・時点を示す表現の語彙。これらが文内にあれば「期限が見えている」と扱う。
+// 時刻・月日は後ろの助詞と組み合わせる。「9時間」や「9時の会議」だけでは
+// 作業の日時は決まらない。全角数字も原文の位置を変えずに扱う。
+const hour = '(?:[01０１]?[0-9０-９]|[2２][0-3０-３])';
+const minutes = '[0-5０-５][0-9０-９]';
+const clock = '(?:正午|' + hour + '(?:時(?:半|[0-5０-５]?[0-9０-９]分)?|[:：]' + minutes + '))';
+const monthDay = '(?:[0０]?[1-9１-９]|[1１][0-2０-２])月(?:[0０]?[1-9１-９]|[12１２][0-9０-９]|[3３][01０１])日';
+// 「4月2日中」などは従来の「2日中」側に渡し、途中で消費しない。
+const scheduledTime = '(?<![0-9０-９:：])(?:' + clock + '|' + monthDay + '(?!まで|以内|中|頃|末))';
+const scheduledTimeRegex = new RegExp('^' + scheduledTime + '$', 'u');
+
+// 期限・時点を示す表現の語彙。
 // 副作用: 厳密でない時点 (「今後」「当面」など) も期限とみなすため、抽象的な
 // 時点表現を残しがちな文を見逃す。これは weasel-phrases や actorless-action 側で拾う。
 const deadlinePatterns = [
@@ -74,7 +84,41 @@ const deadlinePatterns = [
   '(?:Phase|フェーズ|phase|Stage|ステージ|v|V)\\s?[0-9]+(?:\\.[0-9]+)?(?:\\s?(?:完了|リリース|時|まで|以降|の段階で))?',
   // 「マイルストーン」「リリース」「ローンチ」「公開」など、期限の代替となる節目語。
   '(?:マイルストーン|リリース|ローンチ|公開|施行|施策開始|完了時|終了時)(?:まで|時|以降|から|に)',
+  scheduledTime,
 ];
+
+// 前の出来事を説明する時点を、後続の作業の期限に流用しない。
+// 「本日受け取った資料」「9時に届いた荷物」などの短い過去形に限定。
+const pastEvent = /^(?:に|から)?(?:[一-龯ァ-ヶー]{1,6}を)?[一-龯][一-龯ぁ-ん]{0,6}(?:った|した|れた|けた|えた|いた|んだ)(?=[一-龯ァ-ヶ]|ので|ため|とおり|[、,])/u;
+
+function isActionTime(doc, sentence, match) {
+  const end = sentence.start + match.index + match[0].length;
+  const after = doc.adjacency.after(end, { maxViewChars: 24, maxSourceOffset: sentence.end }).text;
+  if (scheduledTimeRegex.test(match[0])) {
+    if (!/^(?:まで|から|に)(?!の)/u.test(after)) return false;
+    if (isInsideJapaneseInlineQuote(sentence.text, match.index)) return false;
+    if (/^(?:に|から)(?:始まる|届く|開く|行う|開催する|終了する)[一-龯ァ-ヶ]/u.test(after)) return false;
+  }
+  return !pastEvent.test(after);
+}
+
+// 「…を配り、研修課は…」「…するが、本部が…」のように、前の動作と
+// 新しい主語が読点の両側にある場合だけ分ける。「月末までに、」では分けない。
+const newSubject = /(?:[一-龯ぁ-ん][しきぎりみびいえげせれ]|[うくぐすつぬぶむるいだた]が|一方で?|のに対し)[、,]\s*(?=(?:(?:別途|一方)[、,]\s*|それとは別に|これに対して)?[一-龯ァ-ヶーA-Za-z]{2,16}(?:の[一-龯]{1,6})?(?:では|は|が))/gu;
+
+function deadlineScopes(doc, sentence, deadlineRegex) {
+  const scopes = [];
+  for (const boundary of sentence.text.matchAll(newSubject)) {
+    scopes.push({ end: boundary.index + boundary[0].length, dated: false });
+  }
+  scopes.push({ end: sentence.text.length, dated: false });
+  let i = 0;
+  for (const time of sentence.text.matchAll(deadlineRegex)) {
+    while (i < scopes.length - 1 && time.index >= scopes[i].end) i++;
+    if (!scopes[i].dated && isActionTime(doc, sentence, time)) scopes[i].dated = true;
+  }
+  return scopes;
+}
 
 // 否定の検出用パターン (述語の直後 / 述語末尾の置換)。
 // 例: 「対応しない」「検討しません」「推進していない」「進めなかった」
@@ -218,6 +262,9 @@ export const rule = {
     if (!actionSource) return [];
 
     const deadlineSource = buildSourceUnion(options.deadlinePatterns);
+    // 独自の期限パターンに差し替えた設定では従来どおり文全体で照合する。
+    const scopeTimes = stringList(options.deadlinePatterns).includes(scheduledTime);
+    const deadlineRegex = deadlineSource ? new RegExp(deadlineSource, scopeTimes ? 'gu' : 'u') : null;
     const negationSource = buildSourceUnion(options.negationPatterns);
     const sentenceExclusionSource = buildSourceUnion(options.sentenceExclusionPatterns);
     const actionSuffixSource = buildSourceUnion(options.actionSuffixExclusionPatterns);
@@ -279,17 +326,18 @@ export const rule = {
       // 文書の自己説明や外部資料の文言紹介は、対応期限の要求とは分ける。
       if (hasContextExclusion(sentence.text, options.contextExclusions)) continue;
       if (sentenceExclusionRegex && sentenceExclusionRegex.test(sentence.text)) continue;
-
-      // 期限表現があれば、本ルールの目的 (期限の不在検出) には該当しない。
-      // 文単位で毎回新しい RegExp を生成し、状態を持たせない。
-      if (deadlineSource) {
-        const deadlineRegex = new RegExp(deadlineSource, 'u');
-        if (deadlineRegex.test(sentence.text)) continue;
-      }
+      if (!scopeTimes && deadlineRegex?.test(sentence.text)) continue;
 
       // 述語の出現位置ごとに、否定形に該当する場合を除外する。
       const actionRegex = new RegExp(actionSource, 'gu');
+      let scopes;
+      let scopeIndex = 0;
       for (const match of sentence.text.matchAll(actionRegex)) {
+        if (scopeTimes) {
+          scopes ??= deadlineScopes(doc, sentence, deadlineRegex);
+          while (scopeIndex < scopes.length - 1 && match.index >= scopes[scopeIndex].end) scopeIndex++;
+          if (scopes[scopeIndex].dated) continue;
+        }
         const matchEnd = match.index + match[0].length;
         const sourceMatchStart = sentence.start + match.index;
         const sourceMatchEnd = sentence.start + matchEnd;

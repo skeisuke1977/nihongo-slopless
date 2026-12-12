@@ -383,6 +383,35 @@ const hugoShortcodeText = '本文は短い説明です。\n\n{{< figure src="/im
 expectNoRule('long-sentence', hugoShortcodeText, {
   rules: { 'nihongo-slopless/long-sentence': ['warning', { maxChars: 25 }] },
 });
+
+// 作業の実施時点と、別の作業や過去の出来事の時点を区別する。
+for (const time of ['午前9時までに', '１７時半までに', '14:30から', '４月７日に', '4月2日中に', '正午から',
+  '6月8日午後３時２０分から', '**午前9時**までに', '[15時](https://example.invalid)から']) {
+  expectNoRule('deadline-missing', `運営委員会は${time}新入会員の面談を実施する。`);
+}
+for (const phrase of ['9時間かけて', '15:70から', '25時までに', '午前9時に届く', '9時`注`までに',
+  '本日受け取った', '昨日の午後２時に届いた']) {
+  expectRule('deadline-missing', `運営委員会は${phrase}備品の保管場所を整備する。`);
+}
+expectRule('deadline-missing', '事務局は「9時から受付」と書いた案内板を整備する。');
+expectRule('deadline-missing', '事務局は9時の会議に使う部屋の音響設備を整備する。');
+expectNoRule('deadline-missing', '経理部は本日受け取った提案を踏まえ、月末までに手順を改善する。');
+expectNoRule('deadline-missing', '週末までに、運営委員会は来場者向けの設備を整備する。');
+expectRule('deadline-missing', '経理部は午後5時までに伝票の管理手順を改善する。', {
+  rules: { 'nihongo-slopless/deadline-missing': ['warning', { deadlinePatterns: [] }] },
+});
+expectNoRule('deadline-missing', '経理部は9時の会議で伝票の管理手順を検討する。', {
+  rules: { 'nihongo-slopless/deadline-missing': ['warning', { deadlinePatterns: ['9時'] }] },
+});
+for (const [text, target] of [
+  ['初日😀\n総務課は月末までに資料を配り、研修課は**説明会を実施する**。', '実施する'],
+  ['運営室は機材の点検を実施するが、事務局は月末までに案内を整備する。', '実施する'],
+  ['会計課は週末までに審査を実施する一方、管理課は入退室の記録を整備する。', '整備する'],
+]) {
+  assert.deepEqual(findingsFor('deadline-missing', text).map(m => [m.index, m.length]),
+    [[text.indexOf(target), target.length]], text);
+}
+
 expectNoRule(
   'deadline-missing',
   'レプリケーションされたPodは、通常ワークロードリソースと、それに対応する{{< glossary_tooltip text="コントローラー" term_id="controller" >}}によって、作成・管理されます。',
