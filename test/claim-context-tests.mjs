@@ -128,5 +128,25 @@ export function runClaimContextTests() {
   assertions += 1;
   check('absolute-claim', '表示倍率を100%に戻す。', ['100%'], { ignoreDisplayPercentages: false });
   check('absolute-claim', '回答者は8人中8人で、回答率は100%だった。', [], { ignoreDisplayPercentages: false });
+
+  // 同じ段落・同じ文にある別の断定まで実績や義務の除外で消さない。
+  for (const decorate of decorations) {
+    const report = `照合結果😀\n6件${decorate('すべて')}が記録と一致したので、次も${decorate('すべて')}成功する。`;
+    const [future] = check('absolute-claim', report, ['すべて']);
+    assert.equal(future.index, report.lastIndexOf('すべて'));
+    assert.equal(future.line, 2);
+    assert.equal(future.column, future.index - report.indexOf('\n'));
+    assertions += 3;
+    check('absolute-claim', `次も${decorate('100%')}成功すると考えたが、6件すべてが記録と一致したにすぎない。`, ['100%']);
+    check('absolute-claim', `申請時は${decorate('必ず')}理由を添えるが、審査には${decorate('確実に')}通る。`, ['確実に']);
+    check('absolute-claim', `この講座で成績は${decorate('必ず')}上がるが、希望者全員が入れるとは限らない。`, ['必ず']);
+  }
+  check('absolute-claim', '設備は必ず、すぐに直す必要はない。', []);
+  check('absolute-claim', '申請時は必ず記録を残す。', ['必ず'], { operationalRequirementExclusions: [] });
+  check('absolute-claim', '社内基準では必ず記録し、次も100%成功する。', [], {
+    operationalRequirementExclusions: ['社内基準'],
+  });
+  check('absolute-claim', '報告書は必ず`控え`保存する。', ['必ず']);
+  check('absolute-claim', '初回の5件が完全に<!-- 注 -->一致した。', ['完全に']);
   return assertions;
 }

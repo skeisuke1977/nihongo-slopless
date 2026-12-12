@@ -11,8 +11,9 @@ const terms = [
 
 // 既存: 「必ず/すべて」が否定で打ち消される文を除外する後方文脈パターン
 const exclusionPatterns = [
-  '(?:必ず|すべて|全て)[^。！？\\n]*(?:ではない|ではなく|とは限らない|わけではない|必要はない|必要はありません|同じではない|同じではありません)',
-  'すべての(?:既存)?ルール',
+  // 読点だけでは否定の範囲を切らず、「～するが、」などの節の切り替わりを使う。
+  '^(?:必ず|すべて|全て)(?:(?!(?:[るいたすくだ]が|ものの|一方で?|ので|ため|ており|[一-龯]り)[、,])[^。！？\\n])*(?:ではない|ではなく|とは限らない|わけではない|必要はない|必要はありません|同じではない|同じではありません)',
+  '^すべての(?:既存)?ルール',
 ];
 
 // 既存: 周辺16-32文字に出現する自己言及的フレーズを除外
@@ -262,6 +263,23 @@ function matchesAround(aroundText, regexes) {
   return regexes.some(re => re.test(aroundText));
 }
 
+// 実績や手順の例外を、同じ文の別の断定に流用しない。隣の断定語・
+// コード・文境界を越えず、実際にこの語を含む一致だけを対象にする。
+function matchesOwnContext(doc, match, start, end, claimRegex, patterns) {
+  if (patterns.length === 0) return false;
+  const before = doc.adjacency.before(match.index, { minSourceOffset: start, maxViewChars: 96 });
+  const after = doc.adjacency.after(match.index + match[0].length, { maxSourceOffset: end, maxViewChars: 64 });
+  const previous = findAll(before.text, claimRegex).at(-1);
+  const next = findAll(after.text, claimRegex)[0];
+  const left = previous ? before.text.slice(previous.index + previous[0].length) : before.text;
+  const right = next ? after.text.slice(0, next.index) : after.text;
+  const text = left + match[0] + right;
+  return patterns.some(re => {
+    const hit = re.exec(text);
+    return hit && hit.index <= left.length && hit.index + hit[0].length >= left.length + match[0].length;
+  });
+}
+
 function matchesLocalNegation(doc, match, sourceEnd, claimRegex, exclusions) {
   if (exclusions.length === 0) return false;
   const after = doc.adjacency.after(match.index + match[0].length, {
@@ -429,8 +447,12 @@ export const rule = {
       if (matchesAround(around, inlineQuotedConceptRegexes)) return false;
 
       if (matchesAround(context, scopedAudienceRegexes)) return false;
-      if (matchesAround(context, operationalRequirementRegexes)) return false;
-      if (matchesAround(context, boundedProjectStatusRegexes)) return false;
+      if (options.operationalRequirementExclusions === operationalRequirementExclusions
+        ? matchesOwnContext(doc, match, contextStart, contextStart + context.length, regex, operationalRequirementRegexes)
+        : matchesAround(context, operationalRequirementRegexes)) return false;
+      if (options.boundedProjectStatusExclusions === boundedProjectStatusExclusions
+        ? matchesOwnContext(doc, match, contextStart, contextStart + context.length, regex, boundedProjectStatusRegexes)
+        : matchesAround(context, boundedProjectStatusRegexes)) return false;
       if ((matchText === 'すべて' || matchText === '全て') && matchesAtCurrentPosition(
         doc,
         match.index,
