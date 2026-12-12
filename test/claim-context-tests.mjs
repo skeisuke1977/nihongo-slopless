@@ -148,5 +148,33 @@ export function runClaimContextTests() {
   });
   check('absolute-claim', '報告書は必ず`控え`保存する。', ['必ず']);
   check('absolute-claim', '初回の5件が完全に<!-- 注 -->一致した。', ['完全に']);
+
+  for (const decorate of decorations) {
+    const task = `補足😀\n支援室は週末までに名簿を配り、${decorate('調整課')}は新入生の相談会を実施する。`;
+    const [finding] = check('deadline-missing', task, ['実施する']);
+    assert.equal(finding.index, task.indexOf('実施する'));
+    assert.equal(finding.column, finding.index - task.indexOf('\n'));
+    assertions += 2;
+    check('deadline-missing', `支援室は名簿を配り、${decorate('調整課')}は週末までに相談会を実施する。`, []);
+    for (const rate of ['100%', '１００％', '100％', '１００%']) {
+      const pct = decorate(rate);
+      check('absolute-claim', `この手順なら${pct}成功する。`, [rate]);
+      check('absolute-claim', `対象は9人中9人で、回答率は${pct}だった。`, []);
+      check('absolute-claim', `縦軸の上限を${pct}に指定した。`, []);
+      check('absolute-claim', `材料費を${pct}負担した。`, []);
+      check('absolute-claim', `ほぼ${pct}終わった。`, []);
+      check('absolute-claim', `合計が${pct}未満だった。`, []);
+      check('absolute-claim', `差は0.${pct}だ。`, []);
+      check('absolute-claim', `前期の１${pct}に達した。`, []);
+    }
+  }
+  check('absolute-claim', '契約100％達成を願う。', [], { ignoreApproximatePercentages: false });
+  check('absolute-claim', 'ほぼ100％正しい。', ['100％'], { ignoreApproximatePercentages: false });
+  check('absolute-claim', '成功率は100％だ。', [], { terms: ['100%'] });
+  check('absolute-claim', '約`断片`100％正しい。', ['100％']);
+  check('absolute-claim', '100％<!-- 区切り -->負担した。', ['100％']);
+  check('deadline-missing', '支援室は週末までに名簿を配り、**調整課**は相談会を実施する。', [], {
+    deadlinePatterns: ['週末'],
+  });
   return assertions;
 }

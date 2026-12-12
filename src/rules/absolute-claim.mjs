@@ -6,7 +6,7 @@ import { findAll, literalAlternationRegex, stringList } from '../utils.mjs';
 
 const terms = [
   '必ず', '絶対に', '完全に', 'すべて', '全て', '誰でも', '一切', '唯一', '万能',
-  '例外なく', '確実に', '100%', '１００％',
+  '例外なく', '確実に', '100%', '１００％', '100％', '１００%',
 ];
 
 // 既存: 「必ず/すべて」が否定で打ち消される文を除外する後方文脈パターン
@@ -33,8 +33,8 @@ const headingContextExclusions = [
 
 // 新規: 「100%(負担|...)」のように比率・分量を表す量的単位は断定ではないので除外。副作用: 量的表現の断定を見逃す。
 const numericMeasureExclusions = [
-  '^(?:100%|１００％)(?:負担|担保|拠出|減税|削減|増加|減少|出資|還元|完成|消化|消費|達成|出典|気にしなく|気にしない|気にし|否定|気にしなくていい)',
-  '^(?:100%|１００％)\\s*(?:手数料|出典|気)',
+  '^(?:100|１００)[%％](?:負担|担保|拠出|減税|削減|増加|減少|出資|還元|完成|消化|消費|達成|出典|気にしなく|気にしない|気にし|否定|気にしなくていい)',
+  '^(?:100|１００)[%％]\\s*(?:手数料|出典|気)',
 ];
 
 // 表示の対象と値の使い方を、現在の「100%」の両側で確認する。
@@ -43,7 +43,7 @@ const zoomLabel = /(?:表示倍率|印刷倍率|ズーム(?:倍率|率)?|拡大�
 const scaleLabel = /(?:[縦横XYxy]軸(?:の目盛り?)?|目盛り?)(?:の(?:上限値?|最大値|範囲|右端|左端|上端|下端)(?:にある数値)?)?$/u;
 const scaleLimit = /(?:(?:グラフ|スライダー|ゲージ|表示欄)の|[縦横XYxy]軸[はの](?:下限値?|最小値)[をは] *[0-9]{1,3}%[、,] *)(?:上限値?|最大値)$/u;
 const screenLabel = /(?:充電表示|残量表示|残量計|バッテリー残量|進捗表示|進捗バー|表示値|初期値)$/u;
-const displayOperation = /^(?:に(?:設定|変更|固定|戻(?:す|し|された|せば)|合わせ|する|します|した|して|すれば)|を(?:指定|選択|設定)|と(?:入力|表示))/u;
+const displayOperation = /^(?:に(?:設定|指定|変更|固定|戻(?:す|し|された|せば)|合わせ|する|します|した|して|すれば)|を(?:指定|選択|設定)|と(?:入力|表示))/u;
 const displayState = /^(?:(?:です|だ|である|でした|だった)?(?:[。！？!?、,]|$)|(?:だが|ですが|で)[、,]|の(?:まま|とき|場合|画面|項目)|で(?:表示|印刷))/u;
 
 function isDisplayPercentage(doc, match, start, end) {
@@ -130,9 +130,9 @@ const negatedAbsoluteExclusions = [
 
 // 新規: 自己言及で「100%と断言しない」のように表現を題材化しているフレーズは除外。副作用: メタ言及の断定形は拾わない。
 const selfReferentialQuoteExclusions = [
-  '「(?:100%|１００％)」(?:と|を|の|は)\\s*(?:断言|言って|言った|言う|言わ|主張)',
-  '(?:100%|１００％)[^「」\\n]{0,8}」\\s*(?:と|を)\\s*(?:言って|言った|言う|言わ|断言|主張|発言)',
-  '(?:100%|１００％)\\s*(?:percent|made\\s*up|wrong)',
+  '「(?:100|１００)[%％]」(?:と|を|の|は)\\s*(?:断言|言って|言った|言う|言わ|主張)',
+  '(?:100|１００)[%％][^「」\\n]{0,8}」\\s*(?:と|を)\\s*(?:言って|言った|言う|言わ|断言|主張|発言)',
+  '(?:100|１００)[%％]\\s*(?:percent|made\\s*up|wrong)',
 ];
 
 // 新規: 条件や前提を名詞句として述べる「誰でも〜こと」は除外。副作用: 条件定義の短文内にある弱い断定を拾わない。
@@ -156,9 +156,9 @@ const localNegatedClaimExclusions = [
 
 // 新規: カギ括弧内の概念名や問いは、本文の主張ではなく分析対象なので除外。副作用: 同形の引用内断定を一部拾わない。
 const inlineQuotedConceptExclusions = [
-  '「[^」。！？\\n]{0,20}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|100%|１００％)[^」。！？\\n]{0,20}(?:言葉|表現|概念|条件|前提|問い|問題|ラベル)」(?:が|は|を|と|の|に)',
-  '「[^」。！？\\n]{0,24}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|100%|１００％)[^」。！？\\n]{0,24}か(?:どうか)?」(?:を|は|が|と|について)',
-  '「[^\\n]{0,40}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|100%|１００％)[^\\n]{0,40}」(?:を|は|が|の|など)[^。！？\\n]{0,24}(?:緩め|見直|扱|例示|パターン|再利用)',
+  '「[^」。！？\\n]{0,20}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|(?:100|１００)[%％])[^」。！？\\n]{0,20}(?:言葉|表現|概念|条件|前提|問い|問題|ラベル)」(?:が|は|を|と|の|に)',
+  '「[^」。！？\\n]{0,24}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|(?:100|１００)[%％])[^」。！？\\n]{0,24}か(?:どうか)?」(?:を|は|が|と|について)',
+  '「[^\\n]{0,40}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|(?:100|１００)[%％])[^\\n]{0,40}」(?:を|は|が|の|など)[^。！？\\n]{0,24}(?:緩め|見直|扱|例示|パターン|再利用)',
 ];
 
 // 新規: 対象網羅の含意や問いの射程を述べる文は除外。副作用: 「影響する/突きつけられる」型の強い射程主張を拾わない。
@@ -366,6 +366,7 @@ export const rule = {
     closedArithmeticPercentageBeforeExclusions,
     percentageComparisonAfterExclusions,
     ignoreObservedPercentages: true,
+    ignoreApproximatePercentages: true,
     ignoreDisplayPercentages: true,
     hedgedAdverbExclusions,
     negatedAbsoluteExclusions,
@@ -463,10 +464,18 @@ export const rule = {
       )) return false;
       if (matchesAround(context, technicalSpecificationRegexes)) return false;
 
-      if (matchText === '100%' || matchText === '１００％') {
+      if (/^(?:100|１００)[%％]$/u.test(matchText)) {
+        // 「1100％」「0.100%」などの末尾を別の割合として拾わない。
+        const beforeRate = doc.adjacency.before(match.index, { minSourceOffset: contextStart, maxViewChars: 12 });
+        if (/[0-9０-９][.,．，]?$/u.test(beforeRate.text)) return false;
+        if (options.ignoreApproximatePercentages && /(?:ほぼ|およそ|(?<![契規予節特制要])約)\s*$/u.test(beforeRate.text)) return false;
         const end = contextStart + context.length;
         if (options.ignoreDisplayPercentages && isDisplayPercentage(doc, match, contextStart, end)) return false;
         if (options.ignoreObservedPercentages && isObservedPercentage(doc, match, contextStart, end)) return false;
+        // 強調やリンクで分かれた比率と単位も、同じ数値として照合する。
+        const afterRate = doc.adjacency.after(match.index + matchText.length, { maxSourceOffset: end, maxViewChars: 24 });
+        if (matchesAfter(matchText + afterRate.text, numericMeasureRegexes)) return false;
+        if (/合計[はがも]?\s*$/u.test(beforeRate.text) && /^\s*未満/u.test(afterRate.text)) return false;
         if (matchesAtCurrentPosition(
           doc,
           match.index,
