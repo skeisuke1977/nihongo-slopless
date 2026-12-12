@@ -1,7 +1,7 @@
 # textlint アダプタ試作メモ
 
 > この文書は実験的な設計メモです。
-> v0.1.0 の公開ベータ機能ではありません。
+> v0.1.1 の公開ベータ機能ではありません。
 > npm package には同梱しておらず、利用者向けの正式な textlint preset ではありません。
 > 現行の利用者向け機能は root CLI (`bin/nihongo-slopless.mjs`) と公開docsを基準にしてください。
 

@@ -4,7 +4,7 @@
 
 - `package.json` の `repository`, `bugs`, `homepage` が実在する公開先URLを指していることを確認する。
 - npm公開アカウント、二要素認証、公開タグ、リリースノートを確認する。
-- npm公開時は `v0.1.0` tag、GitHub Release、`RELEASE_NOTES.md`、npm version、READMEのnpm公開後導線が同じ状態を指していることを確認する。
+- npm公開時は `v0.1.1` tag、GitHub Release、`RELEASE_NOTES.md`、npm version、READMEのnpm公開後導線が同じ状態を指していることを確認する。
 - `ACKNOWLEDGEMENTS.md` とREADMEの謝辞が、影響関係を過不足なく説明していることを確認する。
 - `SECURITY.md` があり、秘密情報を公開ログ、SARIF、Issueへ貼らない運用を説明していることを確認する。
 - 公開用 `docs/` に、過去の作業指示書、内部レビュー記録、未整理の検討メモが残っていないことを確認する。

@@ -1,6 +1,6 @@
 {
   "name": "nihongo-slopless",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Deterministic Japanese Markdown prose linter for catching weak, vague, chatty, or over-polished writing patterns. Not an AI detector.",
   "type": "module",
   "author": "nihongo-slopless contributors",
