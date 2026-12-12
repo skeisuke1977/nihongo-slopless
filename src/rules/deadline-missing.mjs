@@ -104,12 +104,18 @@ function isActionTime(doc, sentence, match) {
 
 // 「…を配り、研修課は…」「…するが、本部が…」のように、前の動作と
 // 新しい主語が読点の両側にある場合だけ分ける。「月末までに、」では分けない。
-const newSubject = /(?:[一-龯ぁ-ん][しきぎりみびいえげせれ]|[うくぐすつぬぶむるいだた]が|一方で?|のに対し)[、,]\s*(?=(?:(?:別途|一方)[、,]\s*|それとは別に|これに対して)?[一-龯ァ-ヶーA-Za-z]{2,16}(?:の[一-龯]{1,6})?(?:では|は|が))/gu;
+const actionBoundary = /(?:[一-龯ぁ-ん][しきぎりみびいえげせれ]|[うくぐすつぬぶむるいだた]が|一方で?|のに対し)[、,]/gu;
+const newSubject = /^\s*(?:(?:別途|一方)[、,]\s*|それとは別に|これに対して)?[一-龯ァ-ヶーA-Za-z]{2,16}(?:の[一-龯]{1,6})?(?:では|は|が)/u;
 
 function deadlineScopes(doc, sentence, deadlineRegex) {
   const scopes = [];
-  for (const boundary of sentence.text.matchAll(newSubject)) {
-    scopes.push({ end: boundary.index + boundary[0].length, dated: false });
+  for (const boundary of sentence.text.matchAll(actionBoundary)) {
+    // 主語の装飾とリンク先を飛ばす。区切り自体は原文の読点の直後に置く。
+    const end = boundary.index + boundary[0].length;
+    const after = doc.adjacency.after(sentence.start + end, {
+      maxViewChars: 40, maxSourceOffset: sentence.end,
+    });
+    if (newSubject.test(after.text)) scopes.push({ end, dated: false });
   }
   scopes.push({ end: sentence.text.length, dated: false });
   let i = 0;

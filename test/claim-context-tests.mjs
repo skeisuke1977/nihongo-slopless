@@ -128,5 +128,91 @@ export function runClaimContextTests() {
   assertions += 1;
   check('absolute-claim', '表示倍率を100%に戻す。', ['100%'], { ignoreDisplayPercentages: false });
   check('absolute-claim', '回答者は8人中8人で、回答率は100%だった。', [], { ignoreDisplayPercentages: false });
+
+  // 同じ段落・同じ文にある別の断定まで実績や義務の除外で消さない。
+  for (const decorate of decorations) {
+    const report = `照合結果😀\n6件${decorate('すべて')}が記録と一致したので、次も${decorate('すべて')}成功する。`;
+    const [future] = check('absolute-claim', report, ['すべて']);
+    assert.equal(future.index, report.lastIndexOf('すべて'));
+    assert.equal(future.line, 2);
+    assert.equal(future.column, future.index - report.indexOf('\n'));
+    assertions += 3;
+    check('absolute-claim', `次も${decorate('100%')}成功すると考えたが、6件すべてが記録と一致したにすぎない。`, ['100%']);
+    check('absolute-claim', `申請時は${decorate('必ず')}理由を添えるが、審査には${decorate('確実に')}通る。`, ['確実に']);
+    check('absolute-claim', `この講座で成績は${decorate('必ず')}上がるが、希望者全員が入れるとは限らない。`, ['必ず']);
+  }
+  check('absolute-claim', '設備は必ず、すぐに直す必要はない。', []);
+  check('absolute-claim', '申請時は必ず記録を残す。', ['必ず'], { operationalRequirementExclusions: [] });
+  check('absolute-claim', '社内基準では必ず記録し、次も100%成功する。', [], {
+    operationalRequirementExclusions: ['社内基準'],
+  });
+  check('absolute-claim', '報告書は必ず`控え`保存する。', ['必ず']);
+  check('absolute-claim', '初回の5件が完全に<!-- 注 -->一致した。', ['完全に']);
+
+  for (const decorate of decorations) {
+    const task = `補足😀\n支援室は週末までに名簿を配り、${decorate('調整課')}は新入生の相談会を実施する。`;
+    const [finding] = check('deadline-missing', task, ['実施する']);
+    assert.equal(finding.index, task.indexOf('実施する'));
+    assert.equal(finding.column, finding.index - task.indexOf('\n'));
+    assertions += 2;
+    check('deadline-missing', `支援室は名簿を配り、${decorate('調整課')}は週末までに相談会を実施する。`, []);
+    for (const rate of ['100%', '１００％', '100％', '１００%']) {
+      const pct = decorate(rate);
+      check('absolute-claim', `この手順なら${pct}成功する。`, [rate]);
+      check('absolute-claim', `対象は9人中9人で、回答率は${pct}だった。`, []);
+      check('absolute-claim', `縦軸の上限を${pct}に指定した。`, []);
+      check('absolute-claim', `材料費を${pct}負担した。`, []);
+      check('absolute-claim', `ほぼ${pct}終わった。`, []);
+      check('absolute-claim', `合計が${pct}未満だった。`, []);
+      check('absolute-claim', `差は0.${pct}だ。`, []);
+      check('absolute-claim', `前期の１${pct}に達した。`, []);
+    }
+  }
+  check('absolute-claim', '契約100％達成を願う。', [], { ignoreApproximatePercentages: false });
+  check('absolute-claim', 'ほぼ100％正しい。', ['100％'], { ignoreApproximatePercentages: false });
+  check('absolute-claim', '成功率は100％だ。', [], { terms: ['100%'] });
+  check('absolute-claim', '約`断片`100％正しい。', ['100％']);
+  check('absolute-claim', '100％<!-- 区切り -->負担した。', ['100％']);
+  check('deadline-missing', '支援室は週末までに名簿を配り、**調整課**は相談会を実施する。', [], {
+    deadlinePatterns: ['週末'],
+  });
+
+  // 過去の照合、主張の否定、語への言及を別の主張まで広げない。
+  for (const decorate of decorations) {
+    check('absolute-claim', `測定した8項目の値は${decorate('全て')}原資料と一致した。`, []);
+    check('absolute-claim', `先頭の32行は${decorate('完全に')}同じだった。`, []);
+    check('absolute-claim', `24行を比較し、相違は${decorate('一切')}見つからなかった。`, []);
+    check('absolute-claim', `8個を${decorate('すべて')}再現できたが、次も${decorate('必ず')}成功する。`, ['必ず']);
+    check('absolute-claim', `再試験で差が${decorate('必ず')}出るとは言えない。`, []);
+    check('absolute-claim', `初回の誤差を${decorate('完全に')}は解消できなかった。`, []);
+    check('absolute-claim', `次回の一致率が${decorate('１００%')}になる保証はない。`, []);
+    check('absolute-claim', `「${decorate('万能')}」の初出箇所を確認した。`, []);
+    check('absolute-claim', `「${decorate('確実に')}」という副詞の用法を調べた。`, []);
+    const revised = `校正😀\n「${decorate('必ず')}」という表現を削ったが、${decorate('必ず')}実現すると信じる。`;
+    const [remaining] = check('absolute-claim', revised, ['必ず']);
+    assert.equal(remaining.index, revised.lastIndexOf('必ず'));
+    assertions += 1;
+
+    check('absolute-claim', `この図では${decorate('100％')}を縦軸の上限とした。`, []);
+    check('absolute-claim', `横軸の目盛りは最小値の10%から${decorate('１００％')}までです。`, []);
+    check('absolute-claim', `図版の拡大率は${decorate('100%')}のままだ。`, []);
+    check('absolute-claim', `完了画面には「${decorate('100%')}」と表示された。`, []);
+    check('absolute-claim', `画面には「${decorate('100%')}」と表示されることを保証する。`, ['100%']);
+  }
+
+  for (const barrier of ['`注`', '<!-- 注 -->']) {
+    check('absolute-claim', `32行は${barrier}完全に同じだった。`, ['完全に']);
+    check('absolute-claim', `差は必ず出る${barrier}とは言えない。`, ['必ず']);
+    check('absolute-claim', `「絶対に」${barrier}という表現を削った。`, ['絶対に']);
+    check('absolute-claim', `この図では100%${barrier}を縦軸の上限とした。`, ['100%']);
+  }
+  check('absolute-claim', '先頭の32行は完全に同じだった。', ['完全に'], { ignoreReportedComparisons: false });
+  check('absolute-claim', '次も必ず成功するとは言えない。', ['必ず'], { localNegatedClaimExclusions: [] });
+  check('absolute-claim', '「万能」の初出を調べた。', ['万能'], { ignoreMentionedTerms: false });
+  check('absolute-claim', '100%を縦軸の上限に設定した。', ['100%'], { ignoreDisplayPercentages: false });
+  check('absolute-claim', '「必ず成功する」と言い切った。', ['必ず']);
+  check('absolute-claim', '必ず成功するとは言えないわけがない。', ['必ず']);
+  check('absolute-claim', '市場の拡大率は100%である。', ['100%']);
+  check('absolute-claim', '今後も結果は完全に同じになる。', ['完全に']);
   return assertions;
 }

@@ -6,13 +6,14 @@ import { findAll, literalAlternationRegex, stringList } from '../utils.mjs';
 
 const terms = [
   '必ず', '絶対に', '完全に', 'すべて', '全て', '誰でも', '一切', '唯一', '万能',
-  '例外なく', '確実に', '100%', '１００％',
+  '例外なく', '確実に', '100%', '１００％', '100％', '１００%',
 ];
 
 // 既存: 「必ず/すべて」が否定で打ち消される文を除外する後方文脈パターン
 const exclusionPatterns = [
-  '(?:必ず|すべて|全て)[^。！？\\n]*(?:ではない|ではなく|とは限らない|わけではない|必要はない|必要はありません|同じではない|同じではありません)',
-  'すべての(?:既存)?ルール',
+  // 読点だけでは否定の範囲を切らず、「～するが、」などの節の切り替わりを使う。
+  '^(?:必ず|すべて|全て)(?:(?!(?:[るいたすくだ]が|ものの|一方で?|ので|ため|ており|[一-龯]り)[、,])[^。！？\\n])*(?:ではない|ではなく|とは限らない|わけではない|必要はない|必要はありません|同じではない|同じではありません)',
+  '^すべての(?:既存)?ルール',
 ];
 
 // 既存: 周辺16-32文字に出現する自己言及的フレーズを除外
@@ -32,17 +33,19 @@ const headingContextExclusions = [
 
 // 新規: 「100%(負担|...)」のように比率・分量を表す量的単位は断定ではないので除外。副作用: 量的表現の断定を見逃す。
 const numericMeasureExclusions = [
-  '^(?:100%|１００％)(?:負担|担保|拠出|減税|削減|増加|減少|出資|還元|完成|消化|消費|達成|出典|気にしなく|気にしない|気にし|否定|気にしなくていい)',
-  '^(?:100%|１００％)\\s*(?:手数料|出典|気)',
+  '^(?:100|１００)[%％](?:負担|担保|拠出|減税|削減|増加|減少|出資|還元|完成|消化|消費|達成|出典|気にしなく|気にしない|気にし|否定|気にしなくていい)',
+  '^(?:100|１００)[%％]\\s*(?:手数料|出典|気)',
 ];
 
 // 表示の対象と値の使い方を、現在の「100%」の両側で確認する。
 // 「この設定なら成功率は100%」や単なる「上限」は対象に含めない。
-const zoomLabel = /(?:表示倍率|印刷倍率|ズーム(?:倍率|率)?|拡大縮小率|(?:画面|画像|表示|印刷)の(?:倍率|拡大率))$/u;
+const zoomLabel = /(?:表示倍率|印刷倍率|ズーム(?:倍率|率)?|拡大縮小率|(?:画面|画像|表示|印刷|図版|写真)の(?:倍率|拡大率)|(?:画面で|(?:画像|図版|写真)を開(?:き|いてから))拡大率)$/u;
+const axisAfterValue = /^を(?:[縦横XYxy]軸|目盛り?)の(?:上限値?|最大値|上端|右端)(?:と(?:する|し)|に(?:設定|指定|固定))/u;
+const displayedValue = /^と表示され(?:た|ました|ていた|ていました)(?=が[、,]|[。！？!?、,]|$)/u;
 const scaleLabel = /(?:[縦横XYxy]軸(?:の目盛り?)?|目盛り?)(?:の(?:上限値?|最大値|範囲|右端|左端|上端|下端)(?:にある数値)?)?$/u;
 const scaleLimit = /(?:(?:グラフ|スライダー|ゲージ|表示欄)の|[縦横XYxy]軸[はの](?:下限値?|最小値)[をは] *[0-9]{1,3}%[、,] *)(?:上限値?|最大値)$/u;
 const screenLabel = /(?:充電表示|残量表示|残量計|バッテリー残量|進捗表示|進捗バー|表示値|初期値)$/u;
-const displayOperation = /^(?:に(?:設定|変更|固定|戻(?:す|し|された|せば)|合わせ|する|します|した|して|すれば)|を(?:指定|選択|設定)|と(?:入力|表示))/u;
+const displayOperation = /^(?:に(?:設定|指定|変更|固定|戻(?:す|し|された|せば)|合わせ|する|します|した|して|すれば)|を(?:指定|選択|設定)|と(?:入力|表示))/u;
 const displayState = /^(?:(?:です|だ|である|でした|だった)?(?:[。！？!?、,]|$)|(?:だが|ですが|で)[、,]|の(?:まま|とき|場合|画面|項目)|で(?:表示|印刷))/u;
 
 function isDisplayPercentage(doc, match, start, end) {
@@ -59,9 +62,14 @@ function isDisplayPercentage(doc, match, start, end) {
   // 目盛りを0%から100%まで区切る。「まで」だけで成果の保証を消さない。
   const label = left.replace(/(?:には|[はがをに:])$/u, '').trimEnd();
   if (right.startsWith('まで')) {
-    const axis = left.replace(/ *[0-9]{1,3}% *から$/u, '').replace(/[はがを]$/u, '').trimEnd();
+    const axis = left.replace(/ *(?:(?:下限値?|最小値)の)?[0-9]{1,3}% *から$/u, '').replace(/[はがを]$/u, '').trimEnd();
     return scaleLabel.test(axis);
   }
+  if (axisAfterValue.test(right)) return true;
+  if (/(?:図|グラフ)(?:には?|では?)(?:上限値?|最大値)[をが]$/u.test(left) && /^(?:とする|の)目盛り?/u.test(right)) return true;
+  if (/(?:画面|表示欄)には?$/u.test(left) && displayedValue.test(right)) return true;
+  if (/表示欄に設定できる(?:上限値?|最大値)$/u.test(label) && displayState.test(right)) return true;
+  if (/^に統一/u.test(right) && zoomLabel.test(label)) return true;
   if (right.startsWith('と入力') && /表示欄には?(?:[一-龯]{1,6}率の)?上限値?として$/u.test(left)) return true;
   if (!displayOperation.test(right) && !displayState.test(right)) return false;
   return zoomLabel.test(label) || scaleLabel.test(label) || scaleLimit.test(label) || screenLabel.test(label);
@@ -129,9 +137,9 @@ const negatedAbsoluteExclusions = [
 
 // 新規: 自己言及で「100%と断言しない」のように表現を題材化しているフレーズは除外。副作用: メタ言及の断定形は拾わない。
 const selfReferentialQuoteExclusions = [
-  '「(?:100%|１００％)」(?:と|を|の|は)\\s*(?:断言|言って|言った|言う|言わ|主張)',
-  '(?:100%|１００％)[^「」\\n]{0,8}」\\s*(?:と|を)\\s*(?:言って|言った|言う|言わ|断言|主張|発言)',
-  '(?:100%|１００％)\\s*(?:percent|made\\s*up|wrong)',
+  '「(?:100|１００)[%％]」(?:と|を|の|は)\\s*(?:断言|言って|言った|言う|言わ|主張)',
+  '(?:100|１００)[%％][^「」\\n]{0,8}」\\s*(?:と|を)\\s*(?:言って|言った|言う|言わ|断言|主張|発言)',
+  '(?:100|１００)[%％]\\s*(?:percent|made\\s*up|wrong)',
 ];
 
 // 新規: 条件や前提を名詞句として述べる「誰でも〜こと」は除外。副作用: 条件定義の短文内にある弱い断定を拾わない。
@@ -147,6 +155,9 @@ const negatedOutlookExclusions = [
 // 未達の段階説明、保証を主張していないという限定、全量の作業は不要という条件。
 // 読点・文境界・別の断定語・code等の障壁を越えて否定を流用しない。
 const localNegatedClaimExclusions = [
+  '^必ず[^、,。！？!?\\n「」]{1,24}とは(?:言|い)え(?:ない|ません|なかった|ませんでした)(?=が[、,]|[、,。！？!?]|$)',
+  '^完全に(?:は|も)?(?:[一-龯々]{2,6}でき(?:なかった|ませんでした)|消えなかった)(?=が[、,]|[、,。！？!?]|$)',
+  '^(?:100|１００)[%％](?:になる|に達する|を(?:達成|維持)できる)(?:という)?保証は(?:ない|ありません|なかった)(?=が[、,]|[、,。！？!?]|$)',
   // 「を」に続く単独の動作と読点を要求し、別の動作の否定を流用しない。
   '^(?:すべて|全て)を(?:最初から|一度に|一括で|まとめて)?(?:[一-龯々]{1,8}し|作り直さ|やり直さ|取り替え)なくても[、,]',
   '^完全に[^、,。！？!?\\n「」]{1,32}段階(?:に|へ)(?:は|も)?未達(?:としている|です|である|だ)?(?=が[、,]|[、,。！？!?]|$)',
@@ -155,9 +166,9 @@ const localNegatedClaimExclusions = [
 
 // 新規: カギ括弧内の概念名や問いは、本文の主張ではなく分析対象なので除外。副作用: 同形の引用内断定を一部拾わない。
 const inlineQuotedConceptExclusions = [
-  '「[^」。！？\\n]{0,20}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|100%|１００％)[^」。！？\\n]{0,20}(?:言葉|表現|概念|条件|前提|問い|問題|ラベル)」(?:が|は|を|と|の|に)',
-  '「[^」。！？\\n]{0,24}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|100%|１００％)[^」。！？\\n]{0,24}か(?:どうか)?」(?:を|は|が|と|について)',
-  '「[^\\n]{0,40}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|100%|１００％)[^\\n]{0,40}」(?:を|は|が|の|など)[^。！？\\n]{0,24}(?:緩め|見直|扱|例示|パターン|再利用)',
+  '「[^」。！？\\n]{0,20}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|(?:100|１００)[%％])[^」。！？\\n]{0,20}(?:言葉|表現|概念|条件|前提|問い|問題|ラベル)」(?:が|は|を|と|の|に)',
+  '「[^」。！？\\n]{0,24}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|(?:100|１００)[%％])[^」。！？\\n]{0,24}か(?:どうか)?」(?:を|は|が|と|について)',
+  '「[^\\n]{0,40}(?:必ず|絶対に|完全に|すべて|全て|誰でも|一切|唯一|万能|例外なく|確実に|(?:100|１００)[%％])[^\\n]{0,40}」(?:を|は|が|の|など)[^。！？\\n]{0,24}(?:緩め|見直|扱|例示|パターン|再利用)',
 ];
 
 // 新規: 対象網羅の含意や問いの射程を述べる文は除外。副作用: 「影響する/突きつけられる」型の強い射程主張を拾わない。
@@ -179,6 +190,25 @@ const boundedProjectStatusExclusions = [
   '(?:manifest|マニフェスト)[^。！？\\n]{0,32}(?:唯一)[^。！？\\n]{0,24}(?:入力|ソース|対象)',
   '唯一[^。！？\\n]{0,24}(?:完走分|採用分|入力|ソース)',
 ];
+
+// 「32行は完全に同じだった」のような過去の照合。件数と結果を
+// 現在の語の両側に求め、自由な修飾節や将来の見込みには広げない。
+const comparedCount = boundedNumberPattern + '(?:' + boundedCounterPattern + '|行|列|文字)';
+const comparedItems = new RegExp(comparedCount + '(?:の(?:値|氏名|表記|項目))?(?:[はをが]|あり)?[、,]?\\s*$', 'u');
+const comparedResult = /^(?:[がはを])?(?:(?:[一-龯々ぁ-んァ-ヶー]{1,12}と)?一致(?:した|しました|していた|していました)|同じ(?:だった|でした)|再現でき(?:た|ました))(?=が[、,]|[、,。！？!?]|$)/u;
+const searchedItems = new RegExp(comparedCount + 'を(?:比較|照合)し[、,]\\s*(?:相違|差異?|違い|不一致|誤り)[はが]\\s*$', 'u');
+const noDifference = /^見つか(?:らなかった|りませんでした)(?=が[、,]|[、,。！？!?]|$)/u;
+
+function isReportedComparison(doc, match, start, end, claimRegex) {
+  const term = match[0];
+  if (!/^(?:すべて|全て|例外なく|完全に|一切)$/u.test(term)) return false;
+  const before = doc.adjacency.before(match.index, { maxViewChars: 40, minSourceOffset: start });
+  const search = term === '一切';
+  if (!(search ? searchedItems : comparedItems).test(before.text)) return false;
+  const after = doc.adjacency.after(match.index + term.length, { maxViewChars: 32, maxSourceOffset: end });
+  const result = (search ? noDifference : comparedResult).exec(after.text.trimStart() + (after.complete ? '' : '\uE000'));
+  return result !== null && findAll(result[0], claimRegex).length === 0;
+}
 
 // 個数が明示された有限集合の照合結果は、対象範囲が閉じているため成果保証や
 // 一般化とは分ける。文境界内の短い距離に限定し、単に同じ文に数字や
@@ -262,6 +292,23 @@ function matchesAround(aroundText, regexes) {
   return regexes.some(re => re.test(aroundText));
 }
 
+// 実績や手順の例外を、同じ文の別の断定に流用しない。隣の断定語・
+// コード・文境界を越えず、実際にこの語を含む一致だけを対象にする。
+function matchesOwnContext(doc, match, start, end, claimRegex, patterns) {
+  if (patterns.length === 0) return false;
+  const before = doc.adjacency.before(match.index, { minSourceOffset: start, maxViewChars: 96 });
+  const after = doc.adjacency.after(match.index + match[0].length, { maxSourceOffset: end, maxViewChars: 64 });
+  const previous = findAll(before.text, claimRegex).at(-1);
+  const next = findAll(after.text, claimRegex)[0];
+  const left = previous ? before.text.slice(previous.index + previous[0].length) : before.text;
+  const right = next ? after.text.slice(0, next.index) : after.text;
+  const text = left + match[0] + right;
+  return patterns.some(re => {
+    const hit = re.exec(text);
+    return hit && hit.index <= left.length && hit.index + hit[0].length >= left.length + match[0].length;
+  });
+}
+
 function matchesLocalNegation(doc, match, sourceEnd, claimRegex, exclusions) {
   if (exclusions.length === 0) return false;
   const after = doc.adjacency.after(match.index + match[0].length, {
@@ -294,6 +341,14 @@ function matchesAtCurrentPosition(
   });
   return matchesAfter(before.text, beforeRegexes) && matchesAfter(after.text, afterRegexes);
 }
+
+// 「必ず」という副詞の用法など、語そのものが編集・調査対象のときだけ。
+// 例として引用した短い断定や「必ず勝つ」のような発話全体には広げない。
+const termOpening = [/「$/u];
+const termReference = [
+  /^」(?:という(?:表現|副詞|言葉|語))?の(?:初出|用例|用法|使い方)/u,
+  /^」という(?:表現|副詞|言葉|語)を(?:削|消|直|修正|書き換え|取り除|取り消|別の語に)/u,
+];
 
 function isMarkdownListLine(line) {
   return /^\s{0,3}(?:[-*+]|\d+[.)])\s+/.test(line);
@@ -348,6 +403,7 @@ export const rule = {
     closedArithmeticPercentageBeforeExclusions,
     percentageComparisonAfterExclusions,
     ignoreObservedPercentages: true,
+    ignoreApproximatePercentages: true,
     ignoreDisplayPercentages: true,
     hedgedAdverbExclusions,
     negatedAbsoluteExclusions,
@@ -356,10 +412,12 @@ export const rule = {
     negatedOutlookExclusions,
     localNegatedClaimExclusions,
     inlineQuotedConceptExclusions,
+    ignoreMentionedTerms: true,
     scopedAudienceExclusions,
     operationalRequirementExclusions,
     boundedProjectStatusExclusions,
     boundedQuantityBeforeExclusions,
+    ignoreReportedComparisons: true,
     boundedQuantityAfterExclusions,
     technicalSpecificationExclusions,
     negativeListContextExclusions,
@@ -427,10 +485,20 @@ export const rule = {
       );
       if (matchesAround(around, selfReferentialRegexes)) return false;
       if (matchesAround(around, inlineQuotedConceptRegexes)) return false;
+      if (options.ignoreMentionedTerms && matchesAtCurrentPosition(
+        doc, match.index, matchText.length, { start: contextStart, end: contextStart + context.length },
+        termOpening, termReference, { beforeChars: 1, afterChars: 24 },
+      )) return false;
 
       if (matchesAround(context, scopedAudienceRegexes)) return false;
-      if (matchesAround(context, operationalRequirementRegexes)) return false;
-      if (matchesAround(context, boundedProjectStatusRegexes)) return false;
+      if (options.operationalRequirementExclusions === operationalRequirementExclusions
+        ? matchesOwnContext(doc, match, contextStart, contextStart + context.length, regex, operationalRequirementRegexes)
+        : matchesAround(context, operationalRequirementRegexes)) return false;
+      if (options.boundedProjectStatusExclusions === boundedProjectStatusExclusions
+        ? matchesOwnContext(doc, match, contextStart, contextStart + context.length, regex, boundedProjectStatusRegexes)
+        : matchesAround(context, boundedProjectStatusRegexes)) return false;
+      if (options.ignoreReportedComparisons &&
+          isReportedComparison(doc, match, contextStart, contextStart + context.length, regex)) return false;
       if ((matchText === 'すべて' || matchText === '全て') && matchesAtCurrentPosition(
         doc,
         match.index,
@@ -441,10 +509,18 @@ export const rule = {
       )) return false;
       if (matchesAround(context, technicalSpecificationRegexes)) return false;
 
-      if (matchText === '100%' || matchText === '１００％') {
+      if (/^(?:100|１００)[%％]$/u.test(matchText)) {
+        // 「1100％」「0.100%」などの末尾を別の割合として拾わない。
+        const beforeRate = doc.adjacency.before(match.index, { minSourceOffset: contextStart, maxViewChars: 12 });
+        if (/[0-9０-９][.,．，]?$/u.test(beforeRate.text)) return false;
+        if (options.ignoreApproximatePercentages && /(?:ほぼ|およそ|(?<![契規予節特制要])約)\s*$/u.test(beforeRate.text)) return false;
         const end = contextStart + context.length;
         if (options.ignoreDisplayPercentages && isDisplayPercentage(doc, match, contextStart, end)) return false;
         if (options.ignoreObservedPercentages && isObservedPercentage(doc, match, contextStart, end)) return false;
+        // 強調やリンクで分かれた比率と単位も、同じ数値として照合する。
+        const afterRate = doc.adjacency.after(match.index + matchText.length, { maxSourceOffset: end, maxViewChars: 24 });
+        if (matchesAfter(matchText + afterRate.text, numericMeasureRegexes)) return false;
+        if (/合計[はがも]?\s*$/u.test(beforeRate.text) && /^\s*未満/u.test(afterRate.text)) return false;
         if (matchesAtCurrentPosition(
           doc,
           match.index,
