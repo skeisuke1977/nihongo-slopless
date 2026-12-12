@@ -51,6 +51,39 @@ const percentageComparisonAfterExclusions = [
   '^\\s*(?:を|より)?(?:超える|上回る|下回る|未満|以上|以下|以内|以外)',
 ];
 
+// 直前の内訳で分子・分母が同じ正の整数で、助数詞も一致するときだけ照合する。
+// 数値と助数詞を後方参照し、別の集計や次の断定まで読み越さない。
+const fullCount = new RegExp(
+  '(?<![0-9.,+−-])([1-9][0-9]{0,8}) *(' + boundedCounterPattern + '|回|問) *(?:中|のうち) *\\1 *\\2',
+  'gu',
+);
+// 「が基準を満たし、合格率は」「を回収し、回収率が」などの短いつながり。
+const countResult = /^(?:で|に上り|が[一-龯]{1,6}で|[がを]?(?:の?[一-龯]{1,6}[をにと])?[一-龯]{1,6}(?:し|され|となり|に達し|たし))$/u;
+const rateName = /^(?:今回の)?[一-龯ァ-ヶー]{1,8}率[はが]$/u;
+const otherContext = /(?:目標|予定|予測|予想|見込|想定|保証|来年|次回|今後|将来|仮定|仮に)/u;
+const pastRate = /^(?:だった|でした|であった|となった|となりました|になった|になりました|に達した|に達しました)(?=(?:が)?[、,]|[。！？!?]|$)/u;
+
+function isObservedPercentage(doc, match, start, end) {
+  const after = doc.adjacency.after(match.index + match[0].length, {
+    maxViewChars: 16, maxSourceOffset: end,
+  });
+  // 途中にコードがある場合や表示範囲の端を、文末と取り違えない。
+  if (!pastRate.test(after.text.trimStart() + (after.complete ? '' : '\uE000'))) return false;
+  const before = doc.adjacency.before(match.index, { maxViewChars: 64, minSourceOffset: start });
+  const text = before.text.normalize('NFKC').trimEnd();
+  for (const count of text.matchAll(fullCount)) {
+    if (count.index === 0 && !before.complete) continue;
+    const prefix = text.slice(0, count.index);
+    const link = text.slice(count.index + count[0].length);
+    if (/(?:およそ|約|ほぼ)$/u.test(prefix) || /^(?:以上|以下|未満|程度|前後)/u.test(link)) continue;
+    if (otherContext.test(prefix.slice(-16)) || otherContext.test(link)) continue;
+    if (link === 'で' || (prefix.endsWith('率(') && /^\)[はが]$/u.test(link))) return true;
+    const parts = link.split(/[、,]/u);
+    if (parts.length === 2 && (!parts[0] || countResult.test(parts[0])) && rateName.test(parts[1])) return true;
+  }
+  return false;
+}
+
 // 新規: 「ほぼ必ず」「ほとんど必ず」のように強いヘッジ副詞を伴うと断定弱まる。副作用: 弱い断定を拾わない。
 const hedgedAdverbExclusions = [
   '(?:ほぼ|ほとんど|概ね|おおむね|だいたい|大抵|たいてい|多くの場合|ほぼ確実に)\\s*(?:必ず|確実に|絶対に|例外なく)',
@@ -283,6 +316,7 @@ export const rule = {
     numericMeasureExclusions,
     closedArithmeticPercentageBeforeExclusions,
     percentageComparisonAfterExclusions,
+    ignoreObservedPercentages: true,
     hedgedAdverbExclusions,
     negatedAbsoluteExclusions,
     selfReferentialQuoteExclusions,
@@ -375,14 +409,18 @@ export const rule = {
       )) return false;
       if (matchesAround(context, technicalSpecificationRegexes)) return false;
 
-      if ((matchText === '100%' || matchText === '１００％') && matchesAtCurrentPosition(
-        doc,
-        match.index,
-        matchText.length,
-        { start: contextStart, end: contextStart + context.length },
-        closedArithmeticPercentageBeforeRegexes,
-        percentageComparisonAfterRegexes,
-      )) return false;
+      if (matchText === '100%' || matchText === '１００％') {
+        const end = contextStart + context.length;
+        if (options.ignoreObservedPercentages && isObservedPercentage(doc, match, contextStart, end)) return false;
+        if (matchesAtCurrentPosition(
+          doc,
+          match.index,
+          matchText.length,
+          { start: contextStart, end },
+          closedArithmeticPercentageBeforeRegexes,
+          percentageComparisonAfterRegexes,
+        )) return false;
+      }
 
       // 量的単位: 「100%負担」「100%気にしなくていい」など
       const afterMatchFull = doc.maskedText.slice(match.index, match.index + matchText.length + 24);

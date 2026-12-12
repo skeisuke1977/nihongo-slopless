@@ -198,6 +198,39 @@ assert.equal(
   boundedQuantityUniqueText.indexOf('唯一'),
   'the remaining bounded-set finding should point to 唯一',
 );
+
+// 同じ文の実測値と保証を分け、原文中の保証の位置を保つ。
+for (const [text, position] of [
+  ['記録😀\n初日は**12人中12人**が出席し、出席率は**100%**だったが、次回も100%になる。', 'lastIndexOf'],
+  ['別の地域でも100%回収でき、今回は18枚中18枚で、回収率は100%だった。', 'indexOf'],
+]) {
+  assert.deepEqual(findingsFor('absolute-claim', text).map(m => [m.index, m.length]),
+    [[text[position]('100%'), 4]], text);
+}
+for (const text of [
+  '採点した16問中16問が正解で、正答率は100%だった。',
+  '最終回の回収率（18枚中18枚）は１００％でした。',
+  '回答者は32名のうち３２名で、回答率が100%に達した。',
+  '試験では12件中12件の処理に成功し、成功率は100%だった。',
+  '実験では[5回中5回](https://example.invalid)成功し、成功率は100%であった。',
+]) expectNoRule('absolute-claim', text);
+for (const counts of ['0人中0人', '20人中2人', '120人中20人', '5人中5件', '2.5人中5人',
+  '5人中5人以上', '約5人中5人', '5人中5人`注`', '5人中<!-- 注 -->5人', '5人中5人。別の調査']) {
+  expectRule('absolute-claim', `参加者は${counts}で、参加率は100%だった。`);
+}
+for (const text of [
+  '今回の予測では20人中20人で、参加率は100%だった。',
+  '今回は20人中20人で、次回の目標参加率は100%だった。',
+  '今回は20人中20人で、参加率は100%になると保証する。',
+  '初回は20人中20人で、参加率は100%だったらしい。',
+  '初回は20人中20人で、参加率は100%だった`注`らしい。',
+  '初回は20人中20人で、参加率は100%だったと仮定する。',
+  '全員が回答したため、回答率は100%だった。',
+]) expectRule('absolute-claim', text);
+expectRule('absolute-claim', '出席者は8人中8人で、出席率は100%だった。', {
+  rules: { 'nihongo-slopless/absolute-claim': ['warning', { ignoreObservedPercentages: false }] },
+});
+
 const arithmeticThenGuaranteeText = '各項目の合計は100%を超えるが、この教材の合格率も100%を超える。';
 const arithmeticThenGuaranteeFindings = findingsFor('absolute-claim', arithmeticThenGuaranteeText);
 assert.equal(arithmeticThenGuaranteeFindings.length, 1, 'only the guarantee percentage should remain');
