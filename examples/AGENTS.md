@@ -5,7 +5,7 @@
 Markdownまたは日本語テキストを新規作成・大きく編集した場合は、公開前に次を実行する。
 
 ```bash
-npx -y nihongo-slopless@0.1.2 "docs/**/*.md" --profile agent-output --pretty --fail-on off
+npx -y nihongo-slopless@0.2.0 "docs/**/*.md" --profile agent-output --pretty --fail-on off
 ```
 
 このツールはAI生成判定器ではない。指摘は編集候補として扱い、著者推定、採点、不正認定、品質順位づけには使わない。

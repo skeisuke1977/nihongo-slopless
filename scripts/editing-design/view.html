@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>どこで筆を止めるか ｜ nihongo-slopless</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#213635;--green:#105b4e;--rust:#964129;--muted:#586963;--rule:#d1d7cf;--paper:#fffefa;--serif:"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",serif}
+body{margin:0;background:#f6f5f0;color:var(--ink);font:16px/1.75 "Yu Gothic UI","Hiragino Sans",Meiryo,sans-serif;line-break:strict;overflow-wrap:anywhere}
+header,main,footer{width:min(1120px,93%);margin:auto}
+.flex,nav,.tools,.modes,.caption{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.caption,.titlebar{justify-content:space-between}
+header{padding:12px 0;border-bottom:2px solid var(--ink)}
+.brand{font:600 1.18rem Georgia,serif;letter-spacing:.01em}
+.brand b{font-size:1.5rem;color:var(--rust);margin-right:10px}
+.small,.label,footer,summary{font-size:.9rem}
+.small,footer{color:var(--muted)}
+.label{font-weight:700;letter-spacing:.04em;color:var(--green)}
+.tools{flex-wrap:nowrap;min-width:0;max-width:100%;gap:6px}
+select,button,.arrow{background:var(--paper);color:var(--ink);font:inherit;border:1px solid #a5b4ac;border-radius:6px;padding:7px 12px;cursor:pointer;max-width:100%}
+select{width:min(22em,49vw);text-overflow:ellipsis;min-width:0}
+a{color:var(--green);text-underline-offset:4px}
+.arrow{text-decoration:none;padding-inline:14px;font-weight:600;white-space:nowrap}
+:focus-visible{outline:3px solid #c96a38;outline-offset:3px}
+button:hover,.arrow:hover,select:hover{background:#e7eee8}
+h1,h2,p{margin:0}
+h1{font:700 clamp(1.6rem,3vw,2rem)/1.55 var(--serif);letter-spacing:.035em}
+h2{font-size:1.04rem;letter-spacing:.045em}
+.intro{margin:18px 0 16px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+nav{gap:6px 16px;font-size:.92rem}
+nav a{padding:2px 0;text-decoration:none;border-bottom:2px solid transparent}
+nav a:hover,nav a[aria-current]{border-color:var(--rust);color:var(--rust)}
+nav a[aria-current]{font-weight:700}
+.titlebar{margin:0 0 13px;align-items:baseline}
+#title{font-size:1.26rem;letter-spacing:.025em}
+#number{font:600 1rem Georgia,serif;letter-spacing:.05em;color:var(--rust)}
+.columns{display:grid;grid-template-columns:9fr 11fr;gap:18px;align-items:start}
+.source,.editor{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:22px 25px;min-width:0}
+.source{border-top:3px solid #997d68}
+.editor{border-top:3px solid var(--green)}
+.source section+section,article+article{border-top:1px solid var(--rule);margin-top:18px;padding-top:16px}
+.prose{white-space:pre-wrap;line-height:1.96;margin-top:6px}
+#draft,#previous{font-family:var(--serif);font-weight:500;font-size:1.075rem}
+#memo{color:#435955;line-height:1.8;font-size:.96rem}
+.source h2{color:#75523f;font-size:.92rem}
+.modes{gap:6px;align-items:stretch;margin:10px 0 17px}
+.modes button{flex:auto;font-size:.94rem;font-weight:600;padding:8px 10px}
+.modes button[aria-pressed=true]{color:#fff;background:var(--green);border-color:var(--green)}
+.purpose{padding:10px 14px;background:#eaf2ed;border-left:3px solid #689c87;line-height:1.7;font-size:.96rem}
+article h2{margin-top:18px;color:var(--green)}
+.revision{font-family:var(--serif);font-size:1.19rem;font-weight:500;letter-spacing:.012em}
+.reason{font-size:.95rem;color:#435955;margin:16px 0 0}
+.reason strong{color:var(--rust);margin-right:.7em}
+.keep{border-top:1px solid var(--rule);padding-top:12px;color:var(--ink);margin-top:15px;font-size:.94rem}
+.keep b{color:var(--green);margin-right:.7em}
+details{margin-top:14px;border:1px solid var(--rule);background:var(--paper);border-radius:6px}
+summary{padding:12px 18px;font-weight:600;color:var(--ink);cursor:pointer}
+details p,details div{margin:0 18px 16px;font-size:.95rem}
+details h2{margin:16px 18px 4px;font-size:.95rem;color:var(--green)}
+#inspection p{white-space:pre-wrap;margin:7px 0}
+#rule{white-space:pre-wrap;line-height:1.9}
+footer{padding:16px 0 32px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.jump{display:none}
+@media(max-width:810px){
+ .columns{grid-template-columns:1fr;gap:12px}
+ header{gap:10px!important}
+ .tools{width:100%}select{width:100%;flex:1}
+ .intro{gap:6px;margin:14px 0}.intro .small{width:100%}
+ .source,.editor{padding:16px}
+ #title{font-size:1.12rem}.titlebar{gap:5px}.titlebar nav{width:100%}
+ .revision{font-size:1.1rem}
+ nav{gap:3px 12px}
+ .jump{display:inline-block;background:none;border:0;padding:4px 0;font-size:.92rem;color:var(--green);text-decoration:underline;text-underline-offset:4px}
+}
+</style>
+<header class="flex">
+  <span class="brand"><b>¶</b>nihongo-slopless</span>
+  <div class="tools">
+    <a class="arrow" id="back" aria-label="前の題材">←</a>
+    <select id="pick" aria-label="題材を選ぶ"></select>
+    <a class="arrow" id="next" aria-label="次の題材">→</a>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <h1>どこで筆を止めるか</h1>
+    <p class="small">読者の用件を切り替えて、改訂全文と理由を読めます。判定や記入は不要です。</p>
+  </div>
+  <div class="titlebar flex">
+    <div class="flex"><span id="number"></span><h2 id="title"></h2><span class="small" id="genre"></span></div>
+    <nav aria-label="注目の題材">
+      <a href="#8">夜間開館</a><a href="#23">集荷費</a><a href="#26">読書会</a><a href="#24">講師</a><a href="#5">点検</a>
+    </nav>
+    <button type="button" class="jump" id="toReading">今回の改訂案へ ↓</button>
+  </div>
+  <div class="columns">
+    <div class="source">
+      <section><h2>原文</h2><p class="prose" id="draft"></p></section>
+      <section><h2>事実メモ</h2><p class="prose" id="memo"></p></section>
+      <section><h2>前回の改訂案</h2><p class="prose" id="previous"></p></section>
+    </div>
+    <div class="editor">
+      <div class="label" id="modes-label">読者の用件</div>
+      <div class="modes" role="group" aria-labelledby="modes-label">
+        <button type="button"></button><button type="button"></button><button type="button">両方を読む</button>
+      </div>
+      <div id="reading" aria-live="polite"></div>
+      <p class="keep"><b>両方で残すこと</b><span id="preserve"></span></p>
+      <button type="button" class="jump" id="toSource">原文に戻る ↑</button>
+    </div>
+  </div>
+  <details>
+    <summary>リンターが指摘した箇所を確かめる</summary>
+    <div id="inspection"></div>
+    <p class="small">同じ設定で全文を検査しました。指摘がなくても、説明が読者に必要かどうかは別に確かめます。</p>
+  </details>
+  <details>
+    <summary>Codex が改訂に使う指示案を読む</summary>
+    <p id="rule"></p>
+  </details>
+</main>
+<footer><span>開発用の自作例です。判定結果は含みません。</span><span id="counts"></span></footer>
+<template id="text">
+  <article>
+    <p class="purpose"></p>
+    <h2></h2>
+    <p class="revision prose"></p>
+    <p class="reason"><strong>改訂の理由</strong><span></span></p>
+  </article>
+</template>
+<script>
+/* DATA */
+const byId = id => document.getElementById(id);
+const buttons = [...document.querySelectorAll('.modes button')];
+const pick = byId('pick');
+const pad = n => String(n).padStart(2, '0');
+for (const t of items) pick.add(new Option(pad(t.number) + '　' + t.title, t.number));
+byId('counts').textContent = items.length + '題　各2用途';
+byId('rule').textContent = instruction;
+byId('toReading').onclick = () => {
+  document.querySelector('.editor').scrollIntoView();
+  buttons.find(b => b.getAttribute('aria-pressed') === 'true').focus({ preventScroll: true });
+};
+byId('toSource').onclick = () => {
+  window.scrollTo(0, 0);
+  byId('toReading').focus({ preventScroll: true });
+};
+pick.addEventListener('change', () => { location.hash = pick.value; });
+function line(label, text, findings) {
+  const p = document.createElement('p');
+  p.textContent = label + '　' + (findings.length ? findings.map(f =>
+    '「' + text.slice(f.index, f.index + f.length) + '」 ' + f.message).join('\n') : '指摘なし');
+  byId('inspection').append(p);
+}
+function render() {
+  const match = /^#(\d+)(?:\/([12]|both))?$/.exec(location.hash);
+  const t = items[Number(match?.[1]) - 1] ?? items[7];
+  const mode = match?.[2] ?? '1';
+  const token = i => ['1','2','both'][i];
+  pick.value = t.number;
+  byId('back').href = '#' + (t.number === 1 ? items.length : t.number - 1);
+  byId('next').href = '#' + (t.number === items.length ? 1 : t.number + 1);
+  byId('number').textContent = pad(t.number);
+  for (const key of ['title','genre','draft','memo','previous','preserve']) byId(key).textContent = t[key];
+  for (const link of document.querySelectorAll('nav a')) {
+    if (link.hash === '#' + t.number) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  buttons.forEach((b,i) => {
+    if (i < 2) b.textContent = t.uses[i].label;
+    b.setAttribute('aria-pressed', String(mode === token(i)));
+    b.onclick = () => { location.hash = t.number + '/' + token(i); };
+  });
+  byId('reading').replaceChildren();
+  byId('inspection').replaceChildren();
+  line('原文', t.draft, t.originalFindings);
+  line('前回の案', t.previous, t.previousFindings);
+  t.uses.forEach((u,i) => {
+    line(u.label, u.revision, u.findings);
+    if (mode !== 'both' && mode !== token(i)) return;
+    const article = byId('text').content.cloneNode(true);
+    article.querySelector('.purpose').textContent = u.purpose;
+    article.querySelector('h2').textContent = mode === 'both' ? u.label + 'の改訂案' : '今回の改訂案';
+    article.querySelector('.revision').textContent = u.revision;
+    article.querySelector('.reason span').textContent = u.reason;
+    byId('reading').append(article);
+  });
+}
+window.addEventListener('hashchange', render);
+render();
+</script>
+</html>

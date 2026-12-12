@@ -57,6 +57,11 @@ const monthDay = '(?:[0０]?[1-9１-９]|[1１][0-2０-２])月(?:[0０]?[1-9１
 // 「4月2日中」などは従来の「2日中」側に渡し、途中で消費しない。
 const scheduledTime = '(?<![0-9０-９:：])(?:' + clock + '|' + monthDay + '(?!まで|以内|中|頃|末))';
 const scheduledTimeRegex = new RegExp('^' + scheduledTime + '$', 'u');
+const namedPeriod = '(?:今年度|来年度|本年度|前年度|本年|来期|次期|当期|今期|前期)';
+const calendarYear = '(?:202[0-9]|203[0-9])';
+// 助詞まで含めて照合し、「翌日までの申請」「来期からの変更点」と区別する。
+const explicitTime = `(?:翌日までに|(?:${namedPeriod}|${calendarYear}年度?)から)`;
+const explicitTimeRegex = new RegExp('^' + explicitTime + '$', 'u');
 
 // 期限・時点を示す表現の語彙。
 // 副作用: 厳密でない時点 (「今後」「当面」など) も期限とみなすため、抽象的な
@@ -65,15 +70,17 @@ const deadlinePatterns = [
   // 数値 + 単位 + (まで|以内|中|頃) 系
   '[0-9０-９]{1,4}(?:年|月|日|週|期|四半期|半期)(?:まで|以内|中|頃|末)',
   // 年度名・期名 + 時点
-  '(?:今年度|来年度|本年度|前年度|本年|来期|次期|当期|今期|前期)(?:まで|中|内|末|以降)',
+  namedPeriod + '(?:まで|中|内|末|以降)',
   // 西暦年単独 + 時点 (2024年度末、2025年中 など)
-  '(?:202[0-9]|203[0-9])(?:年)?(?:まで|中|内|末|以降|度末|度中)',
+  calendarYear + '(?:年)?(?:まで|中|内|末|以降|度末|度中)',
   // 季節 + 時点 (季節単独は名詞化することがあるため、必ず時点語を要求する)
   '(?:春|夏|秋|冬)(?:まで|以降|から|中|頃)',
   // 年末・月末・週末などの締まり時点
   '(?:年明け|年度末|年度内|月内|月末|週内|週末|年内|年初|月初|期末|期首)',
   // 期間レンジ語 (副詞用法を含む)
   '(?:短期|中期|長期|早期|速やか|至急|当面|今後|直近|近日|まもなく|早急)(?:に|的に)?',
+  // 「来年度から」を「来年」だけで消費しないよう、長い表現を先に試す。
+  explicitTime,
   // 直近の相対時間
   '(?:来週|来月|来年|今週|今月|翌週|翌月|翌年|本日|明日|明後日|今日|今年)',
   // 「上旬/中旬/下旬」も時期指定
@@ -94,9 +101,12 @@ const pastEvent = /^(?:に|から)?(?:[一-龯ァ-ヶー]{1,6}を)?[一-龯][一
 function isActionTime(doc, sentence, match) {
   const end = sentence.start + match.index + match[0].length;
   const after = doc.adjacency.after(end, { maxViewChars: 24, maxSourceOffset: sentence.end }).text;
-  if (scheduledTimeRegex.test(match[0])) {
+  const scheduled = scheduledTimeRegex.test(match[0]);
+  const explicit = explicitTimeRegex.test(match[0]);
+  if ((scheduled || explicit) && isInsideJapaneseInlineQuote(sentence.text, match.index)) return false;
+  if (explicit && /^(?:の|(?:始めた|始める|始まる|開始する)[一-龯ァ-ヶ])/u.test(after)) return false;
+  if (scheduled) {
     if (!/^(?:まで|から|に)(?!の)/u.test(after)) return false;
-    if (isInsideJapaneseInlineQuote(sentence.text, match.index)) return false;
     if (/^(?:に|から)(?:始まる|届く|開く|行う|開催する|終了する)[一-龯ァ-ヶ]/u.test(after)) return false;
   }
   return !pastEvent.test(after);
@@ -104,8 +114,23 @@ function isActionTime(doc, sentence, match) {
 
 // 「…を配り、研修課は…」「…するが、本部が…」のように、前の動作と
 // 新しい主語が読点の両側にある場合だけ分ける。「月末までに、」では分けない。
-const actionBoundary = /(?:[一-龯ぁ-ん][しきぎりみびいえげせれ]|[うくぐすつぬぶむるいだた]が|一方で?|のに対し)[、,]/gu;
-const newSubject = /^\s*(?:(?:別途|一方)[、,]\s*|それとは別に|これに対して)?[一-龯ァ-ヶーA-Za-z]{2,16}(?:の[一-龯]{1,6})?(?:では|は|が)/u;
+const actionBoundary = /(?:[一-龯ぁ-ん][しきぎりみびいえげせれ]|[うくぐすつぬぶむるいだた]が|一方で?|のに対し|(?<decision>[をとに]決め))[、,]/gu;
+const newSubject = /^\s*(?:(?:別途|一方)[、,]\s*|それとは別に|これに対して)?(?<name>[一-龯ァ-ヶーA-Za-z]{2,16}(?:の[一-龯]{1,6})?)(?:では|は|が)/u;
+
+// 「会場を決め、相談会は…」のような話題の切り替わりと担当の交代を分ける。
+const teamSuffix = /(?:部|課|局|室|班|係|支店|支社|事務所|委員会|担当者?|チーム|センター)$/u;
+
+function isNewTeam(doc, sentence, offset, name) {
+  // 「同室」「担当者」だけでは別の担当とせず、「会議室」「一部」なども除く。
+  const team = name.replace(/の担当者?$/u, '');
+  const suffix = teamSuffix.exec(team);
+  if (!suffix || /^(?:同|当|自)?$/u.test(team.slice(0, suffix.index))) return false;
+  if (/(?:[一全内外]部|教室|会議室|別室|待合室)$/u.test(team)) return false;
+  const before = doc.adjacency.before(sentence.start + offset, {
+    minSourceOffset: sentence.start, maxViewChars: 80,
+  });
+  return !['は', 'が', 'では'].some(particle => before.text.includes(team + particle));
+}
 
 function deadlineScopes(doc, sentence, deadlineRegex) {
   const scopes = [];
@@ -115,7 +140,10 @@ function deadlineScopes(doc, sentence, deadlineRegex) {
     const after = doc.adjacency.after(sentence.start + end, {
       maxViewChars: 40, maxSourceOffset: sentence.end,
     });
-    if (newSubject.test(after.text)) scopes.push({ end, dated: false });
+    const subject = newSubject.exec(after.text);
+    if (!subject) continue;
+    if (boundary.groups.decision && !isNewTeam(doc, sentence, boundary.index, subject.groups.name)) continue;
+    scopes.push({ end, dated: false });
   }
   scopes.push({ end: sentence.text.length, dated: false });
   let i = 0;

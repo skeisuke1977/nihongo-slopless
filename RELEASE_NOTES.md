@@ -1,59 +1,42 @@
-# nihongo-slopless v0.1.2 公開ベータ
+# nihongo-slopless v0.2.0
 
-`nihongo-slopless` は、日本語の Markdown やテキストで見直したい箇所を、行番号と修正のヒントを添えて返す散文リンターです。たとえば「期限までにご対応ください」という案内文で、読者が何をすればよいのかを確認できます。
+同じ文に「100%」が二度出てきたら、どちらを見直しますか。
 
-同じ入力と設定には同じ指摘を返します。AI 利用の判定や著者の推定、文章の採点は行いません。
+> 今期は目標を100%達成したので、来期も目標を100%達成できると保証する。
 
-## v0.1.2 の変更点
+`research` でこの文を検査すると、[v0.1.2](https://github.com/skeisuke1977/nihongo-slopless/releases/tag/v0.1.2) では指摘がありませんでした。v0.2.0 の `absolute-claim` は、来期の達成を保証する**二つ目の「100%」**を指します。今期の実績だけで来期の達成まで約束できるか、書き手が確かめられます。
 
-同じ文に実績と予測があるとき、予測の根拠を確認しやすくしました。
-
-> 検査した6件すべてが記録と一致したので、別の施設でも必ず再現できる。
-
-`research` プロファイルでは、`absolute-claim` が後半の「必ず」だけを指摘します。6件の照合結果から別の施設での再現性まで言えるかを確認してください。
-
-- 条件付きの手順や否定が、同じ文の別の主張への指摘まで消してしまう場合を減らしました。
-- `100%`、`１００％`、`100％`、`１００%` の4通りを扱います。目盛りや表示倍率の指定、過去の照合結果、用語の初出や用法を説明する箇所で、不要な指摘を減らしました。
-- `deadline-missing` は、担当名に太字やリンクがあっても作業ごとに期限を確認します。「支援室は週末までに名簿を配り、**調整課**は新入生の相談会を実施する。」では、「実施する」の時期を確認します。
-
-概数、語そのものへの言及、過去の照合を除外する新しい設定は、それぞれ `ignoreApproximatePercentages`、`ignoreMentionedTerms`、`ignoreReportedComparisons` です。各設定を `false` にすると該当する除外を無効にできます。条件と限界は [ルール一覧](docs/rules.md) を参照してください。
-
-ルール数、プロファイル、出力形式は従来どおりです。同じ原稿でも指摘の数や位置が変わることがあります。
-
-## 主な内容
-
-- 27 個のルールと、案内文、業務文書、研究文書などに合わせた 9 種類のプロファイル
-- ファイル、フォルダ、標準入力の検査と JSON / SARIF 出力
-- 依頼の対象が不明な箇所や、数値や出典を補いたい主張の指摘
-- 部分否定、条件節、Markdown の強調やリンクを考慮した判定
-- Codex で使える `examples/AGENTS.md` と Skill の例
-
-## 使い方
-
-Node.js 20 以上と npm を使用します。次の例はファイルを用意せずに実行できます。
+Node.js 20 以上と npm があれば、次のコマンドで試せます。
 
 ```bash
-echo "対象者は期限までにご対応ください。" | npx -y nihongo-slopless@0.1.2 - --profile public --pretty --fail-on off
+echo "今期は目標を100%達成したので、来期も目標を100%達成できると保証する。" | npx -y nihongo-slopless@0.2.0 - --profile research --pretty --fail-on off
 ```
 
-手元の文書を確認するときは `draft.md` を実際のファイル名に置き換えてください。
+指摘は1件で、1行24列目から始まります。`index` は23、`length` は4です。
 
-```bash
-npx -y nihongo-slopless@0.1.2 draft.md --profile general --pretty --fail-on off
-```
+## 6ルールで変わったこと
 
-GitHub からソースを取得した場合は、リポジトリのルートで `node bin/nihongo-slopless.mjs examples/sloppy.md --pretty --fail-on off` を実行できます。
+| ルール | 変更点 |
+| --- | --- |
+| `absolute-claim` | 実績の報告と将来の保証が同じ文にあっても、保証に当たる箇所を探します。本人確認の手順や、予測を打ち消す表現も考慮します。 |
+| `deadline-missing` | 「支援室は週末までに会場を決め、広報課は新入生の相談会を実施する。」では、広報課の「実施する」に期限を求めます。 |
+| `reader-action-missing` | 「参加者は期限までにご対応ください。」では、参加者が何をすればよいかを尋ねます。 |
+| `no-numerics-claim` | 「説明会には80人が参加した。受付の待ち時間が大幅に減少した。」では、待ち時間の変化を示す数値を求めます。 |
+| `citation-needed` | 同じ段落やリスト項目の中で、主張を含む文と前後各1文から出典を探します。別の調査に話が移る箇所や、申し込み用のリンクも区別します。 |
+| `long-sentence` | 箇条書きの先頭の記号を文の長さから除きます。指摘の位置は原文に合わせます。 |
 
-## 注意
+27ルールと9プロファイルを引き続き使えます。出典が2文以上離れていると、以前より指摘が増えることがあります。設定で `operationalRequirementExclusions`、`deadlinePatterns`、`numericPatterns` を独自に指定している場合は、[追加した既定値](https://github.com/skeisuke1977/nihongo-slopless/blob/v0.2.0/docs/roadmap/revisions.md)も確認してください。
 
-- 指摘数は品質点ではありません。
-- `agent-output` はAI利用の推定ではありません。
-- 自作の検証データ 303 件で回帰テストを行いました。実際の原稿での検出精度は文書の種類や設定によって変わります。
-- globは簡易対応です。brace展開や文字クラスは対象外です。
+## 検証と開発用の見本
+
+[評価スクリプト](https://github.com/skeisuke1977/nihongo-slopless/blob/v0.2.0/docs/validation-plan.md)の `expectedFindings` に、開始位置 `index` と長さ `length` を指定できるようになりました。同じ語が何度も出てくるときに、意図した箇所を指したか確認できます。
+
+[自作の回帰テスト](https://github.com/skeisuke1977/nihongo-slopless/blob/v0.2.0/validation/goldset.example.jsonl)を303件から369件に増やしました。指摘の種類を全件で、件数を117件で、個別の指摘を76件79か所で照合し、期待値と一致しました。実際の原稿での検出精度は用途や書き方によって変わります。
+
+GitHub のソースには、[改訂案を読み比べる練習用の画面](https://github.com/skeisuke1977/nihongo-slopless/blob/v0.2.0/docs/roadmap/when-to-stop.md#trial)もあります。二案とも妥当で、片方の書き方を好む場合に、その両方を記録できます。
+
+[ルールごとの検出条件と誤検出例](https://github.com/skeisuke1977/nihongo-slopless/blob/v0.2.0/docs/rules.md) · [v0.1.2 からの変更一覧](https://github.com/skeisuke1977/nihongo-slopless/compare/v0.1.2...v0.2.0)
 
 ## 謝辞
 
-本プロジェクトは、英語Markdown向けの [Slopless](https://github.com/seochecks-ai/slopless) の「決定論的な散文リンター」という設計思想に影響を受け、日本語文書向けに独立実装したものです。
-
-`nihongo-slopless` is a deterministic prose linter for Japanese text and Markdown. It does not infer authorship.
-
+英語 Markdown 向けの [Slopless](https://github.com/seochecks-ai/slopless) の設計思想を参考に、日本語の散文向けに独立して実装しました。

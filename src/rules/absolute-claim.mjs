@@ -37,6 +37,17 @@ const numericMeasureExclusions = [
   '^(?:100|１００)[%％]\\s*(?:手数料|出典|気)',
 ];
 
+// 「100%達成した」は実績として残し、同じ割合に直結する肯定の保証だけを拾う。
+const achievementGuarantee = /^達成(?:を|(?:する|できる)(?:と|ことを))保証(?:する|した|します|しました|いたします|いたしました|している|しています|できる|できます)/u;
+
+function isGuaranteedAchievement(after) {
+  const guarantee = achievementGuarantee.exec(after.text);
+  if (!guarantee) return false;
+  const tail = after.text.slice(guarantee[0].length);
+  // 逆接か文末に限定し、否定の続き、引用の終わり、コードによる打ち切りを除く。
+  return /^(?:が|ものの|一方で?)[、,]/u.test(tail) || (after.complete && /^[。！!]?$/u.test(tail));
+}
+
 // 表示の対象と値の使い方を、現在の「100%」の両側で確認する。
 // 「この設定なら成功率は100%」や単なる「上限」は対象に含めない。
 const zoomLabel = /(?:表示倍率|印刷倍率|ズーム(?:倍率|率)?|拡大縮小率|(?:画面|画像|表示|印刷|図版|写真)の(?:倍率|拡大率)|(?:画面で|(?:画像|図版|写真)を開(?:き|いてから))拡大率)$/u;
@@ -177,8 +188,19 @@ const scopedAudienceExclusions = [
   '(?:これらの|この|その)?(?:問い|課題|問題)[^。！？\\n]{0,48}(?:すべて|全て)の[^。！？\\n]{1,16}に(?:突きつけられる|問われる)',
 ];
 
-// 新規: 具体的な運用条件内の必須表現は除外。副作用: 条件付き手順の「必ず」を拾わない。
+// 場面と動作の両方が明示された本人確認。「行うことができる」「実施できる」
+// などの能力の保証まで拾わないよう、指示の終わりや節の区切りを要求する。
+const identityCheckProcedure = [
+  '(?:時|とき|際|場合)(?:には|にも|では|は|に|も|なら|(?=[、,]))[、,]?\\s*',
+  '(?:(?:係員|担当者|職員|受付係|試験監督者?)[はが]\\s*)?必ず\\s*本人確認を',
+  '(?:(?:行い|実施し)(?=[、,])|(?:行って|実施して)から|',
+  '(?:(?:行う|実施する)(?:こと(?:とする)?|決まりです|ように?してください)?|行います|実施します|行ってください|実施してください)',
+  '(?=(?:が|ので|ため|一方で?)?[、,]|[。！!]|$))',
+].join('');
+
+// 具体的な運用条件内の必須表現は除外。副作用: 条件付き手順の「必ず」を拾わない。
 const operationalRequirementExclusions = [
+  identityCheckProcedure,
   '(?:場合|場面|とき|時)(?:は|なら|には|では|に)[^。！？\\n]{0,40}(?:必ず|絶対に|確実に)[^。！？\\n]{0,20}(?:付ける|付けて|添える|添えて|示す|示して|記載する|記載して|確認する|確認して|残す|残して)',
   '(?:変更後|改修後|実装後|編集後|作業後|各\\s*Agent|各Agent|Agent|エージェント)[^。！？\\n]{0,80}(?:必ず|絶対に|確実に)[^。！？\\n]{0,32}(?:テスト|評価|確認|残す|残して|通す|通して)',
   '(?:報告書|run\\s*record|run\\s*記録)[^。！？\\n]{0,80}(?:必ず|絶対に|確実に)[^。！？\\n]{0,16}(?:残す|残して|保存する|保存して)',
@@ -222,12 +244,33 @@ const boundedQuantityAfterExclusions = [
   `^\\s*(?:が|は|を)?[^。！？\\n]{0,24}(?:(?:公表値|元データ|原資料|記録|計算結果|期待値|実測値)と)?(?:一致|再現|該当)${boundedResultVerbPattern}`,
 ];
 
+// 幅などが一様になる仕様と、同じ成績になるという予測を分ける。
+const uniformSpecification = '^(?:すべて|全て)\\s*(?:が\\s*)?(?:[*_]{1,3}\\s*)?(?:同じ|等しい|リアクティブ|反応的)[^。！？\\n]{0,32}(?:です|になる|なります|なっている|なっています|占めます|占める)';
+const uniformSpecificationRegex = new RegExp(uniformSpecification, 'u');
+const predictedEquality = /^(?:が\s*)?同じ(?<outcome>成績|得点|点数|順位|結果|評価|成果|結論)?にな(?:る|ります)(?:と(?:保証|断言)(?:する|します))?(?=(?:が|ので|ため)?[、,]|[。！!]|$)/u;
+const futureItems = new RegExp('(?:次回|次の|来期|来年|来月|今後|将来|明日)[^、,。！？\\n]{0,16}' + boundedOperandPattern + '[がはも]?$', 'u');
+
+function isUniformSpecification(doc, match, start, end, claimRegex) {
+  const after = doc.adjacency.after(match.index + match[0].length, { maxSourceOffset: end, maxViewChars: 48 });
+  if (!uniformSpecificationRegex.test(match[0] + after.text)) return false;
+  const forecast = predictedEquality.exec(after.text.trimStart() + (after.complete ? '' : '\uE000'));
+  if (!forecast) return true;
+
+  const before = doc.adjacency.before(match.index, { minSourceOffset: start, maxViewChars: 40 });
+  const previous = findAll(before.text, claimRegex).at(-1);
+  const prefix = previous ? before.text.slice(previous.index + previous[0].length) : before.text;
+  const left = prefix.trimEnd().replace(/[、,]$/u, '').trimEnd();
+  if (/(?:仕様|定義|規格|規則|設定|固定|既定|計算結果|処理結果)/u.test(left)) return true;
+  if (forecast.groups.outcome || /(?:結果|成績|得点|点数|順位|評価|成果|結論|判定|理解度|回答)[はがも]$/u.test(left)) return false;
+  return !futureItems.test(left);
+}
+
 // 新規: 技術仕様・定義文脈の対象全称は除外。副作用: 技術語を含む短い保証文の一部を拾わない。
 const technicalSpecificationExclusions = [
   '^(?:すべて|全て)の\\s*(?:APIレスポンス|HTTPレスポンス|レスポンス|CSV行|CSVレコード|リクエスト本文|フィールド|レコード|オブジェクト|配列要素?|ノード|Pod|ポッド|コンテナ|フレックスアイテム|グリッドアイテム|アイテム|子|段|列|イベント|大文字|todo|(?:ブログ)?投稿|データ|パケット|メッセージ|ヘッダー|HTTPヘッダー|Cookie|クッキー|エンドポイント)[^。！？\\n]{0,72}(?:保存|実行|維持|アクセス|割り当て|配置|整列|折り返|引き伸ば|伸縮|拡大|縮小|適用|継承|計算|評価|解釈|描画|レンダリング|定義|指定|設定|使用|送信|受信|返|処理|変換|渡|含|持|チェック|制御|等し|同じ)(?:する|します|される|されます|され|できる|できます|しようとする|しようとします|くする|くします|になる|なります|です|ます|つ|ちます|む|みます|し|して)',
   '^(?:すべて|全て)の\\s*(?:フレックスアイテム|グリッドアイテム|アイテム|子|段|列|ノード|Pod|ポッド|コンテナ|フィールド|レコード|CSV行)[^。！？\\n]{0,72}(?:値|幅|高さ|最小幅|列|行|型|形式)[^。！？\\n]{0,32}(?:です|で|になる|なります|同じ|等しい)',
   '^(?:すべて|全て)の\\s*(?:フレックスアイテム|グリッドアイテム|アイテム|段|列|子)[^。！？\\n]{0,56}(?:同じ|等しい)[^。！？\\n]{0,20}(?:長さ|幅|高さ|量)[^。！？\\n]{0,20}(?:です|になる|なります|占めます|占める)',
-  '^(?:すべて|全て)\\s*(?:が\\s*)?(?:[*_]{1,3}\\s*)?(?:同じ|等しい|リアクティブ|反応的)[^。！？\\n]{0,32}(?:です|になる|なります|なっている|なっています|占めます|占める)',
+  uniformSpecification,
   '^(?:すべて|全て)の\\s*古いPod[^。！？\\n]{0,48}新しいPod[^。！？\\n]{0,24}(?:置き換え|置換)(?:られる|られて|られ、|られます|る|ます)',
   '^(?:すべて|全て)の\\s*(?:材料|アセット|資産)[^。！？\\n]{0,40}(?:集合的な名前|総称|と呼ばれ)',
   '(?:この記事|本記事|このガイド|本ガイド|このチュートリアル|本チュートリアル|このページ|本ページ|この節|本節|この章|本章)[^。！？\\n]{0,16}(?:では|は)[^。！？\\n]{0,48}(?:すべて|全て)の(?:基本事項|基礎|内容|項目|手順|例|概念|使い方)[^。！？\\n]{0,32}(?:説明|解説|紹介|扱)(?:し|する|します|してい|しています|います)',
@@ -258,14 +301,28 @@ function buildRegexList(patterns) {
   return stringList(patterns).map(pattern => new RegExp(pattern, 'u'));
 }
 
-function isExcludedMatch(context, relativeIndex, matchText, patterns, contextPatterns) {
-  const afterMatch = context.slice(relativeIndex);
-  const aroundMatch = context.slice(
-    Math.max(0, relativeIndex - 16),
-    Math.min(context.length, relativeIndex + matchText.length + 32),
-  );
-  return patterns.some(pattern => new RegExp(pattern, 'u').test(afterMatch)) ||
-    contextPatterns.some(pattern => new RegExp(pattern, 'u').test(aroundMatch));
+// 「成績は必ず上がり、教材を買う必要はない」の否定は教材の購入に掛かる。
+// 「必ず階段を上がり、受付を済ませる必要はない」のような手順は分けない。
+const outcomeBeforeComma = /^(?<subject>[一-龯々ァ-ヶー]{1,12}[はがも])?(?:上がり|下がり|高まり|深まり|広がり|縮まり|強まり|弱まり|伸び|増え|良くなり|短くなり|安くなり)[、,]\s*/u;
+const followingNegation = /^([^、,。！？!?\n「」『』]{1,40}?)(必要は(?:ない|ありません)|とは限らない|わけではない|ではな[いく]|同じではありません)/u;
+
+function negatesOtherClause(doc, match, start, end) {
+  const after = doc.adjacency.after(match.index + match[0].length, {
+    maxViewChars: 72, maxSourceOffset: end,
+  });
+  const outcome = outcomeBeforeComma.exec(after.text);
+  if (!outcome) return false;
+  if (!outcome.groups.subject) {
+    const before = doc.adjacency.before(match.index, { minSourceOffset: start, maxViewChars: 8 });
+    if (!/[はがも]\s*$/u.test(before.text)) return false;
+  }
+  const negation = followingNegation.exec(after.text.slice(outcome[0].length));
+  if (!negation) return false;
+  const [, action, ending] = negation;
+  // 「上がり、合格すると保証する必要はない」では二つの結果をまとめている。
+  if (/という|と(?:は|も|まで)?(?:保証|約束|断言|断定|主張|説明|考え|言|述べ)/u.test(action)) return false;
+  // 「理解も深まるとは限らない」の「も」だけでは、別の話題とは決めない。
+  return ending.startsWith('必要') || action.includes('必ず') || /^[一-龯々ァ-ヶー]{1,12}は/u.test(action);
 }
 
 function lineContextStartAt(text, index) {
@@ -302,7 +359,8 @@ function matchesOwnContext(doc, match, start, end, claimRegex, patterns) {
   const next = findAll(after.text, claimRegex)[0];
   const left = previous ? before.text.slice(previous.index + previous[0].length) : before.text;
   const right = next ? after.text.slice(0, next.index) : after.text;
-  const text = left + match[0] + right;
+  // 別の断定語やコードで切り取った位置は、手順の文末として扱わない。
+  const text = left + match[0] + right + (next || !after.complete ? '\uE000' : '');
   return patterns.some(re => {
     const hit = re.exec(text);
     return hit && hit.index <= left.length && hit.index + hit[0].length >= left.length + match[0].length;
@@ -427,8 +485,8 @@ export const rule = {
   run({ doc, options }) {
     const regex = literalAlternationRegex(options.terms);
     if (!regex) return [];
-    const exclusions = stringList(options.exclusionPatterns);
-    const contextExclusions = stringList(options.contextExclusionPatterns);
+    const exclusions = buildRegexList(options.exclusionPatterns);
+    const contextExclusions = buildRegexList(options.contextExclusionPatterns);
     const quoteLineRegexes = buildRegexList(options.quoteContextExclusions);
     const headingLineRegexes = buildRegexList(options.headingContextExclusions);
     const numericMeasureRegexes = buildRegexList(options.numericMeasureExclusions);
@@ -448,7 +506,11 @@ export const rule = {
     const boundedProjectStatusRegexes = buildRegexList(options.boundedProjectStatusExclusions);
     const boundedQuantityBeforeRegexes = buildRegexList(options.boundedQuantityBeforeExclusions);
     const boundedQuantityAfterRegexes = buildRegexList(options.boundedQuantityAfterExclusions);
-    const technicalSpecificationRegexes = buildRegexList(options.technicalSpecificationExclusions);
+    // 既定の「すべて同じ…」は出現ごとに照合する。文頭の仕様で後続の予測を消さない。
+    const useUniformCheck = options.technicalSpecificationExclusions === technicalSpecificationExclusions;
+    const technicalSpecificationRegexes = buildRegexList(useUniformCheck
+      ? technicalSpecificationExclusions.filter(pattern => pattern !== uniformSpecification)
+      : options.technicalSpecificationExclusions);
     const negativeListContextRegexes = buildRegexList(options.negativeListContextExclusions);
     const negativeListItemRegexes = buildRegexList(options.negativeListItemExclusions);
 
@@ -461,7 +523,12 @@ export const rule = {
       const contextStart = sentence?.start ?? lineContextStartAt(doc.maskedText, match.index);
       const relativeIndex = Math.max(0, match.index - contextStart);
 
-      if (isExcludedMatch(context, relativeIndex, matchText, exclusions, contextExclusions)) return false;
+      const nearby = context.slice(Math.max(0, relativeIndex - 16), relativeIndex + matchText.length + 32);
+      if (matchesAround(nearby, contextExclusions)) return false;
+      if (matchesAfter(context.slice(relativeIndex), exclusions)) {
+        if (options.exclusionPatterns !== exclusionPatterns || matchText !== '必ず' ||
+            !negatesOtherClause(doc, match, contextStart, contextStart + context.length)) return false;
+      }
 
       if (matchesLocalNegation(doc, match, contextStart + context.length, regex, localNegatedClaimRegexes)) return false;
 
@@ -499,6 +566,8 @@ export const rule = {
         : matchesAround(context, boundedProjectStatusRegexes)) return false;
       if (options.ignoreReportedComparisons &&
           isReportedComparison(doc, match, contextStart, contextStart + context.length, regex)) return false;
+      if (useUniformCheck && (matchText === 'すべて' || matchText === '全て') &&
+          isUniformSpecification(doc, match, contextStart, contextStart + context.length, regex)) return false;
       if ((matchText === 'すべて' || matchText === '全て') && matchesAtCurrentPosition(
         doc,
         match.index,
@@ -509,6 +578,7 @@ export const rule = {
       )) return false;
       if (matchesAround(context, technicalSpecificationRegexes)) return false;
 
+      let afterRate = null;
       if (/^(?:100|１００)[%％]$/u.test(matchText)) {
         // 「1100％」「0.100%」などの末尾を別の割合として拾わない。
         const beforeRate = doc.adjacency.before(match.index, { minSourceOffset: contextStart, maxViewChars: 12 });
@@ -518,8 +588,7 @@ export const rule = {
         if (options.ignoreDisplayPercentages && isDisplayPercentage(doc, match, contextStart, end)) return false;
         if (options.ignoreObservedPercentages && isObservedPercentage(doc, match, contextStart, end)) return false;
         // 強調やリンクで分かれた比率と単位も、同じ数値として照合する。
-        const afterRate = doc.adjacency.after(match.index + matchText.length, { maxSourceOffset: end, maxViewChars: 24 });
-        if (matchesAfter(matchText + afterRate.text, numericMeasureRegexes)) return false;
+        afterRate = doc.adjacency.after(match.index + matchText.length, { maxSourceOffset: end, maxViewChars: 24 });
         if (/合計[はがも]?\s*$/u.test(beforeRate.text) && /^\s*未満/u.test(afterRate.text)) return false;
         if (matchesAtCurrentPosition(
           doc,
@@ -531,9 +600,12 @@ export const rule = {
         )) return false;
       }
 
-      // 量的単位: 「100%負担」「100%気にしなくていい」など
+      // 可視文字と原文の両方で数量表現を照合する。独自の除外条件はそのまま尊重する。
       const afterMatchFull = doc.maskedText.slice(match.index, match.index + matchText.length + 24);
-      if (matchesAfter(afterMatchFull, numericMeasureRegexes)) return false;
+      const guaranteed = afterRate && options.numericMeasureExclusions === numericMeasureExclusions &&
+        isGuaranteedAchievement(afterRate);
+      if (!guaranteed && (matchesAfter(afterMatchFull, numericMeasureRegexes) ||
+          (afterRate && matchesAfter(matchText + afterRate.text, numericMeasureRegexes)))) return false;
 
       // 強いヘッジ副詞: 直前16文字に「ほぼ」「ほとんど」など
       const beforeMatch = doc.maskedText.slice(Math.max(0, match.index - 16), match.index + matchText.length);

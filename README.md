@@ -9,13 +9,13 @@
 Node.js 20 以上と npm があれば、手元のファイルを [npm の公開ベータ](https://www.npmjs.com/package/nihongo-slopless) で確認できます。`draft.md` は確認したいファイル名に置き換えてください。
 
 ```bash
-npx -y nihongo-slopless@0.1.2 draft.md --profile general --pretty --fail-on off
+npx -y nihongo-slopless@0.2.0 draft.md --profile general --pretty --fail-on off
 ```
 
 案内文には `--profile public` を指定します。次の例では、何に対応すればよいかが読み取れないため、`reader-action-missing` が「ご対応ください」を指摘します。
 
 ```bash
-echo "対象者は期限までにご対応ください。" | npx -y nihongo-slopless@0.1.2 - --profile public --pretty --fail-on off
+echo "対象者は期限までにご対応ください。" | npx -y nihongo-slopless@0.2.0 - --profile public --pretty --fail-on off
 ```
 
 たとえば「申請書の氏名欄を確認し、金曜日までに窓口に提出してください」と書けば、読者は次の行動を決められます。指摘を採用するかは書き手が判断してください。
@@ -50,7 +50,7 @@ echo "対象者は期限までにご対応ください。" | npx -y nihongo-slop
 - textlint プリセット正式配布
 - 組織向けダッシュボード、多言語展開
 
-GitHub Actions の公式テンプレート配布は v0.1.2 の範囲外です。ただし、SARIF 出力を使った連携の考え方と参考例は `docs/ci-sarif.md` に置いています。textlint プリセット正式配布も必須機能化しません。
+GitHub Actions で検査結果を読むには、[SARIF 出力を使った連携例](docs/ci-sarif.md)を参照してください。
 
 ## 誤用防止
 
@@ -149,7 +149,7 @@ node bin/nihongo-slopless.mjs docs --format sarif --output reports/nihongo-slopl
 ```json
 {
   "tool": "nihongo-slopless",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "language": "ja",
   "files": [
     {
@@ -342,6 +342,8 @@ textlint風コメントも読めます。
 ## npm パッケージの内容
 
 CLI、設定、利用ガイド、サンプル、Codex 向けの例を同梱しています。配布対象は `package.json` の `files` で指定しています。内部の作業記録や手元の原稿、開発用の `test/` と `validation/` は同梱しません。
+
+GitHub のソースには、[二つの改訂案を読み比べる練習用の画面](https://github.com/skeisuke1977/nihongo-slopless/blob/v0.2.0/docs/roadmap/when-to-stop.md#trial)もあります。各案をそのまま使えるか、両方使えるならどちらを選ぶかを別々に記録できます。
 
 ルールのテストや評価を行う場合は [GitHub のソース](https://github.com/skeisuke1977/nihongo-slopless) で `npm run check` を実行してください。配布パッケージ内では `npm test` は CLI の動作確認に切り替わり、`npm run evaluate` は検証データがないことを表示して終了します。
 

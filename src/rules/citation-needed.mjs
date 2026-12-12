@@ -25,9 +25,8 @@ const sourceMarkerPatterns = [
   /\b10\.[0-9]{4,9}\/[-._;()/:A-Z0-9]+/iu,
   /\[[0-9０-９]+\]/u,
   /\[[A-Za-z][^\]]*(?:[12][0-9]{3}|,)[^\]]*\]/u,
-  // Markdown link 形式は doc.maskedText では URL 部が空白で潰されるが、
-  // sentence.text は原文を保持しているため `[label](http...)` を直接検出できる。
-  /\[[^\]]+\]\(\s*https?:\/\//u,
+  // URL 部分は空白に置き換えられる。出典を示すリンクのラベルを読む。
+  /\[[^\]\n]{0,36}(?:調査結果|集計結果|調査資料|集計表|原論文|原著論文|原資料|原データ|調査データ)[^\]\n]{0,16}\]\([ \t]+\)/u,
   /出典[:：]|参考文献|引用/u,
   /(?:表|図)\s*[0-9０-９]+/u,
 ];
@@ -78,7 +77,7 @@ function hasAuthorYearCitation(text) {
 
 // 同一文の text 範囲内に「URL / 出典記法 / 表番号 / 著者年 / データ実証」が
 // あるかを判定する。これは引数 text 自体に対する局所判定で、隣接文には
-// 触れない。隣接文判定は hasAdjacentSourceEvidence で別途行う。
+// 触れない。隣接文判定は hasNearbyCitation で別途行う。
 function hasInSentenceCitation(text) {
   return sourceMarkerPatterns.some(pattern => pattern.test(text))
     || dataEvidencePatterns.some(pattern => pattern.test(text))
@@ -101,67 +100,47 @@ function hasNarrowResearchBridgeContext(text) {
   return /(?:という)?(?:結果|傾向)[^。！？]{0,12}報告されている/u.test(text);
 }
 
-// sentence と同じ段落 (structureBlockIndex) または同じセクション
-// (structureSectionIndex) 内で、直前 1 文と直後 1 文を返す。
-// 順序は決定論的: sentences 配列の登場順 (オフセット昇順) に依存する。
-function adjacentSentencesInSameContext(sentences, currentIndex) {
-  if (!Array.isArray(sentences) || sentences.length === 0) return [];
-  const current = sentences[currentIndex];
-  if (!current) return [];
-  const sameContext = (other) => {
-    if (!other) return false;
-    if (other === current) return false;
-    if (current.structureBlockIndex !== undefined
-        && other.structureBlockIndex !== undefined
-        && current.structureBlockIndex === other.structureBlockIndex) {
-      return true;
-    }
-    if (current.structureSectionIndex !== undefined
-        && other.structureSectionIndex !== undefined
-        && current.structureSectionIndex === other.structureSectionIndex) {
-      return true;
-    }
-    return false;
-  };
-  const result = [];
-  const prev = sentences[currentIndex - 1];
-  const next = sentences[currentIndex + 1];
-  if (sameContext(prev)) result.push(prev);
-  if (sameContext(next)) result.push(next);
-  return result;
+// 「『近年』という表現」のように語自体を説明する箇所だけを外す。
+function isTermReference(doc, sentence, match) {
+  const index = sentence.start + match.index;
+  const after = doc.adjacency.after(index + match[0].length, {
+    maxViewChars: 16, maxSourceOffset: sentence.end,
+  }).text;
+  if (/^という(?:語|言葉|表現|用語)/u.test(after)) return true;
+  if (!/^[」』](?:という(?:語|言葉|表現|用語)|の(?:意味|定義|使い方|用法|用例|表記))/u.test(after)) return false;
+  const before = doc.adjacency.before(index, { maxViewChars: 1, minSourceOffset: sentence.start });
+  return (before.text === '「' && after[0] === '」') || (before.text === '『' && after[0] === '』');
 }
 
-// 隣接文の text に強い出典記法 (URL, 出典記法, 著者年) があるか。
-// 同一段落 (structureBlockIndex 一致) では「（出典：[arXiv ...](url))」
-// のような直後文を救うため、強い証拠は隣接でも採用する。
-// 弱い証拠 (出典名のみ) は誤検出が増えるため、隣接文では強い証拠のみ。
-function hasAdjacentStrongCitation(sentences, currentIndex) {
-  const neighbors = adjacentSentencesInSameContext(sentences, currentIndex);
-  return neighbors.some(neighbor => hasInSentenceCitation(neighbor.text));
+// 話題の切り替わりは後の文の冒頭で判断する。出典が前後どちらでも同じ扱いにする。
+function changesTopic(doc, sentence) {
+  const lead = doc.adjacency.after(sentence.start, {
+    maxSourceOffset: sentence.end, maxViewChars: 36,
+  }).text;
+  if (/^別の(?:研究|調査|実験|資料|事例|報告)/u.test(lead)) return true;
+  const change = /^(?:(?:一方で?|他方で?)[、,，]|(?:これに対して|これとは別に|それとは別に)[、,，]?)\s*/u.exec(lead);
+  if (!change) return false;
+  return !/^(?:同じ|この|その|同)(?:調査|研究|実験|資料|報告)/u.test(lead.slice(change[0].length));
 }
 
-// 同一構造ブロック (段落・リスト項目) の原文範囲に強い出典記法があるか。
-// `doc.sentences` は記号過密の短い出典フラグメント (`（出典：[arXiv 1234](url)）`
-// 単独) を独立文化しない場合がある。隣接文ベースの判定だけでは救えないため、
-// 構造ブロックの原文 (`doc.text.slice(block.start, block.end)`) から
-// `現在の sentence の範囲を除いて` 出典記法を探す。
-// 現在の文を除外するのは、誤って自身の matchedKeyword (e.g. `現在`) を含む
-// 検出語そのものを「出典」と誤認しないため。
-function hasBlockLevelStrongCitation(doc, sentence) {
-  const blocks = doc.structureBlocks ?? [];
-  if (sentence.structureBlockIndex === undefined) return false;
-  const block = blocks[sentence.structureBlockIndex];
-  if (!block) return false;
-  const text = doc.text ?? '';
-  const blockText = text.slice(block.start, block.end);
-  if (!blockText) return false;
-  // 現在の文の範囲をブロック内オフセットに換算し、そこを空白で潰した
-  // テキストに対してパターンを当てる。これにより、自分自身を出典として
-  // 救うようなトートロジーを防ぎつつ、他の部分の出典記法は確認できる。
-  const sentStart = Math.max(0, (sentence.start ?? 0) - block.start);
-  const sentEnd = Math.min(blockText.length, (sentence.end ?? blockText.length) - block.start);
-  const others = blockText.slice(0, sentStart) + ' '.repeat(Math.max(0, sentEnd - sentStart)) + blockText.slice(sentEnd);
-  return sourceMarkerPatterns.some(pattern => pattern.test(others));
+function hasNearbyCitation(doc, index) {
+  const { sentences, structureBlocks, redactedText } = doc;
+  const current = sentences[index];
+  const block = structureBlocks[current.structureBlockIndex];
+  const previous = sentences[index - 1];
+  const next = sentences[index + 1];
+  const sameBlock = other => other && other.structureBlockIndex === current.structureBlockIndex;
+  const hasSource = other => hasInSentenceCitation(other.text) || hasSourceName(other.text);
+  if (sameBlock(previous) && !changesTopic(doc, current) && hasSource(previous)) return true;
+  if (sameBlock(next) && !changesTopic(doc, next) && hasSource(next)) return true;
+
+  // 単独の「[1]」や URL は文に分割されない。隣の文までの隙間に限って探す。
+  // コードやコメント、リンク先そのものを根拠に数えない。
+  const left = sameBlock(previous) ? previous.end : block.start;
+  const right = sameBlock(next) ? next.start : block.end;
+  const before = redactedText.slice(left, current.start);
+  const after = redactedText.slice(current.end, right);
+  return sourceMarkerPatterns.some(pattern => pattern.test(before) || pattern.test(after));
 }
 
 // 技術文書では `現在` / `最新` が、時事主張ではなく状態名・値・版・
@@ -244,7 +223,7 @@ export const rule = {
       const sentence = sentences[i];
       const text = sentence.text;
       const matches = [...text.matchAll(regex)]
-        .filter(match => !isTechnicalStateOrVersionMatch(doc, sentence, match));
+        .filter(match => !isTechnicalStateOrVersionMatch(doc, sentence, match) && !isTermReference(doc, sentence, match));
       if (matches.length === 0) continue;
 
       // 同一文内に強い出典 (URL, 著者年, 表番号, データ) があれば抑制。
@@ -257,23 +236,7 @@ export const rule = {
       // `結果/傾向が報告されている` が近接する境界だけを抑制する。
       if (hasNarrowResearchBridgeContext(text)) continue;
 
-      // 隣接文 (同一段落または同一セクション) に強い出典があれば抑制。
-      // 直後の文に `（出典：[arXiv...](url))` が来るパターンを救う。
-      if (hasAdjacentStrongCitation(sentences, i)) continue;
-
-      // 同一段落 (structureBlock) の原文に出典記法があれば抑制。
-      // sentences として分離されない短い出典フラグメント (URL や Markdown
-      // link 単独括弧) を救うための保険。`doc.text` を直接見るため、
-      // maskedText で空白化された URL も検出できる。
-      if (hasBlockLevelStrongCitation(doc, sentence)) continue;
-
-      // 隣接文に出典名がある場合、その出典名が「直前」「直後」のうち
-      // 同段落内のものに限って抑制する (セクション境界をまたぐ場合は
-      // 文脈が切れているため救わない)。
-      const sameParagraphNeighbors = adjacentSentencesInSameContext(sentences, i)
-        .filter(other => sentence.structureBlockIndex !== undefined
-          && other.structureBlockIndex === sentence.structureBlockIndex);
-      if (sameParagraphNeighbors.some(neighbor => hasSourceName(neighbor.text))) continue;
+      if (hasNearbyCitation(doc, i)) continue;
 
       const first = matches[0];
       findings.push({

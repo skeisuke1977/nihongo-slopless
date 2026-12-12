@@ -144,6 +144,9 @@ function validateExpectedCountsObject(counts, source, context) {
   }
 }
 
+// Positions are measured in the original source's UTF-16 code units.
+const findingPositionKeys = ['line', 'column', 'index', 'length'];
+
 function validateExpectedFinding(finding, source, context) {
   if (!finding || typeof finding !== 'object' || Array.isArray(finding)) {
     throw new Error(`${context}: ${source} はオブジェクトの配列で指定してください。`);
@@ -152,9 +155,10 @@ function validateExpectedFinding(finding, source, context) {
   const rule = finding.ruleId ?? finding.rule;
   validateRuleId(rule, `${source}.ruleId`, context);
 
-  for (const key of ['line', 'column']) {
-    if (hasOwn(finding, key) && (!Number.isInteger(finding[key]) || finding[key] <= 0)) {
-      throw new Error(`${context}: ${source}.${key} は1以上の整数で指定してください。`);
+  for (const key of findingPositionKeys) {
+    const minimum = key === 'index' ? 0 : 1;
+    if (hasOwn(finding, key) && (!Number.isSafeInteger(finding[key]) || finding[key] < minimum)) {
+      throw new Error(`${context}: ${source}.${key} は${minimum}以上の整数で指定してください。`);
     }
   }
 
@@ -165,7 +169,7 @@ function validateExpectedFinding(finding, source, context) {
   }
 
   if (!hasOwn(finding, 'excerpt') && !hasOwn(finding, 'messageIncludes')) {
-    throw new Error(`${context}: ${source} は excerpt または messageIncludes を指定してください。line と column は補助条件です。`);
+    throw new Error(`${context}: ${source} は excerpt または messageIncludes を指定してください。位置と長さは補助条件です。`);
   }
 }
 
@@ -326,7 +330,7 @@ function normalizeExpectedFinding(finding) {
     ruleId: ensureFullRuleId(finding.ruleId ?? finding.rule),
   };
 
-  for (const key of ['line', 'column', 'excerpt', 'messageIncludes']) {
+  for (const key of [...findingPositionKeys, 'excerpt', 'messageIncludes']) {
     if (finding[key] !== undefined) normalized[key] = finding[key];
   }
   return normalized;
@@ -375,8 +379,9 @@ function normalizeInlineText(text) {
 
 function messageMatchesExpectedFinding(message, expectedFinding) {
   if (message.ruleId !== expectedFinding.ruleId) return false;
-  if (expectedFinding.line !== undefined && message.line !== expectedFinding.line) return false;
-  if (expectedFinding.column !== undefined && message.column !== expectedFinding.column) return false;
+  for (const key of findingPositionKeys) {
+    if (expectedFinding[key] !== undefined && message[key] !== expectedFinding[key]) return false;
+  }
   if (
     expectedFinding.excerpt !== undefined &&
     !normalizeInlineText(message.excerpt).includes(normalizeInlineText(expectedFinding.excerpt))
@@ -398,9 +403,34 @@ function summarizeMessageFinding(message) {
     severity: message.severity,
     line: message.line,
     column: message.column,
+    index: message.index,
+    length: message.length,
     excerpt: message.excerpt,
     message: message.message,
   };
+}
+
+// 「どちらの TODO でもよい」が先に位置指定のある TODO を取ったときは、
+// 既存の割り当てをたどり、未使用の指摘が見つかった場合だけ付け替える。
+function assignFinding(entries, expected, canReassign) {
+  const queue = [expected];
+  const previous = new Map();
+  for (const current of queue) {
+    for (const entry of entries) {
+      if (entry.expected && (!canReassign || previous.has(entry.expected))) continue;
+      if (!messageMatchesExpectedFinding(entry.message, current)) continue;
+      if (entry.expected) {
+        previous.set(entry.expected, { entry, expected: current });
+        queue.push(entry.expected);
+        continue;
+      }
+      for (let step = { entry, expected: current }; step; step = previous.get(step.expected)) {
+        step.entry.expected = step.expected;
+      }
+      return true;
+    }
+  }
+  return false;
 }
 
 function evaluateExpectedFindings(messages, expectedFindings) {
@@ -416,31 +446,27 @@ function evaluateExpectedFindings(messages, expectedFindings) {
 
   const expectedRuleIds = new Set(expectedFindings.map(finding => finding.ruleId));
   const predictedEntries = messages
-    .map((message, index) => ({ message, index }))
-    .filter(entry => expectedRuleIds.has(entry.message.ruleId));
-  const usedMessageIndexes = new Set();
-  const matchedFindings = [];
+    .filter(message => expectedRuleIds.has(message.ruleId))
+    .map(message => ({ message, expected: null }));
+  // 原文範囲を指定していないルールは、従来どおり先着順で照合する。
+  const rangedRules = new Set(expectedFindings
+    .filter(finding => finding.index !== undefined || finding.length !== undefined)
+    .map(finding => finding.ruleId));
   const missedFindings = [];
 
   for (const expectedFinding of expectedFindings) {
-    const matchedEntry = predictedEntries.find(entry => (
-      !usedMessageIndexes.has(entry.index) &&
-      messageMatchesExpectedFinding(entry.message, expectedFinding)
-    ));
-
-    if (matchedEntry) {
-      usedMessageIndexes.add(matchedEntry.index);
-      matchedFindings.push({
-        expected: expectedFinding,
-        actual: summarizeMessageFinding(matchedEntry.message),
-      });
-    } else {
+    if (!assignFinding(predictedEntries, expectedFinding, rangedRules.has(expectedFinding.ruleId))) {
       missedFindings.push(expectedFinding);
     }
   }
 
+  const assigned = new Map(predictedEntries.filter(entry => entry.expected)
+    .map(entry => [entry.expected, entry.message]));
+  const matchedFindings = expectedFindings
+    .filter(expected => assigned.has(expected))
+    .map(expected => ({ expected, actual: summarizeMessageFinding(assigned.get(expected)) }));
   const unexpectedFindings = predictedEntries
-    .filter(entry => !usedMessageIndexes.has(entry.index))
+    .filter(entry => !entry.expected)
     .map(entry => summarizeMessageFinding(entry.message));
 
   return {

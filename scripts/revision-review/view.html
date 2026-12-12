@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Codexの改訂案を確認する ｜ nihongo-slopless</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182e32;--teal:#006358;--line:#c9cfc8;--red:#a44027;--muted:#516564}
+body{margin:0;background:#f6f5ef;color:var(--ink);font:16px/1.75 'Yu Gothic UI','Hiragino Sans',sans-serif;line-break:strict;overflow-wrap:anywhere}
+header,main,footer{width:min(1060px,93%);margin:auto}
+.row,nav,.actions,.top,.buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row,nav,.top{justify-content:space-between}
+header{padding:14px 0;border-bottom:2px solid var(--ink)}
+.brand{font:bold 1.14rem Georgia,serif;letter-spacing:.02em}
+.brand::before{content:'¶';color:var(--red);padding-right:.5em;font-size:1.35em}
+button,select{font:inherit;color:inherit;background:#fffefa;border:1px solid #9bafa9;border-radius:5px;padding:8px 15px;cursor:pointer}
+button{font-weight:600}
+button:hover,select:hover{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+button[aria-pressed=true],.primary{background:var(--teal);color:white;border-color:var(--teal)}
+button[aria-pressed=true]::before{content:'✓  '}
+button:disabled{opacity:.45;cursor:default;box-shadow:none}
+button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #cf783f;outline-offset:3px}
+main:focus{outline:none}
+h1,h2,h3,p,dd{margin:0}
+h1,.prose{font-family:'Yu Mincho','Hiragino Mincho ProN',serif}
+h1{font-size:clamp(1.45rem,3.4vw,2.05rem);line-height:1.45;letter-spacing:.045em}
+h2{font-size:1.2rem}
+small,header button,footer,.small{font-size:.89rem;color:var(--muted)}
+#alert{color:var(--red);font-weight:600}
+.intro{margin:18px 0 14px}
+.top{margin:16px 0}
+.meta,h3,dt,summary{font-weight:700;color:var(--teal)}
+.meta{font-size:.9rem;letter-spacing:.06em}
+select{max-width:100%;font-size:.93rem}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+article{background:#fffefa;border:1px solid var(--line);border-top:3px solid #7b7870;padding:18px 23px 22px}
+article.new{background:#eff8f3;border-top-color:var(--teal)}
+h3{font-size:1rem;letter-spacing:.04em}
+.old h3{color:#524d46}
+.prose{white-space:pre-wrap;margin-top:10px;font-size:clamp(1.06rem,1.9vw,1.2rem);line-height:1.9;font-weight:600}
+mark{background:#ffe1c7;border-bottom:2px solid #c66237;color:inherit}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:10px 24px;font-size:.96rem;margin:18px 0 8px}
+dt{min-width:8em}
+details{margin:10px 0 18px}
+summary{cursor:pointer;width:fit-content;font-size:.92rem}
+details p{font-size:.93rem;margin:.5em 0}
+code{color:var(--muted)}
+.decision{padding:17px 22px;background:#fffefa;border:1px solid var(--line);margin-top:18px}
+.buttons{margin-top:10px}
+.buttons button{flex:1 0 auto}
+#clear{padding:0 4px;border:none;box-shadow:none;text-decoration:underline}
+nav{margin:16px 0;gap:6px}
+footer{border-top:1px solid var(--line);padding:12px 0 24px}
+#status{font-weight:600;color:var(--teal)}
+#list{display:grid;gap:6px;margin:14px 0}
+#list button{text-align:left;display:flex;justify-content:space-between;gap:8px}
+#list span{color:var(--teal);flex-shrink:0}
+@media(max-width:720px){
+ body{font-size:15px}
+ header{gap:4px;padding:8px 0}
+ header button,button{padding:7px 10px}
+ .brand{font-size:.99rem}
+ .grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .intro,.top{margin:12px 0}
+ .prose{margin-top:5px;line-height:1.75}
+ article,.decision{padding:12px 15px}
+ dl{display:block;margin-top:12px}
+ dd{margin-bottom:8px}
+ .buttons{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .buttons button{padding:10px 3px}
+ nav button{flex-grow:1}
+ nav .small{order:1;width:100%;text-align:center}
+}
+</style>
+<header class="row">
+  <span class="brand">nihongo-slopless</span>
+  <div class="actions">
+    <button id="save">判定を保存</button>
+    <button id="resume">続きから</button>
+    <input type="file" id="file" accept=".json" hidden>
+  </div>
+</header>
+<main tabindex="-1" id="main"></main>
+<footer>
+  <div id="alert" role="alert"></div>
+  <p>すべて自作の例文です。入力内容の送信や自動保存はありません。中断する前に「判定を保存」でファイルを保存できます。</p>
+</footer>
+<script type="module">
+/* DATA */
+const el = id => document.getElementById(id);
+const main = el('main');
+const esc = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const number = Number(location.hash.slice(1));
+let current = Number.isInteger(number) && number > 0 && number <= items.length ? number - 1 : 0;
+let answers = items.map(() => null);
+let unsaved = false;
+const progress = () => `${answers.filter(Boolean).length} / ${items.length} 件を判定`;
+
+function highlight(text, findings) {
+  let end = 0, html = '';
+  for (const f of [...findings].sort((a,b) => a.index - b.index)) {
+    const start = Math.max(end, f.index);
+    const next = f.index + f.length;
+    if (next <= start) continue;
+    html += esc(text.slice(end, start)) + '<mark>' + esc(text.slice(start, next)) + '</mark>';
+    end = next;
+  }
+  return html + esc(text.slice(end));
+}
+function inspection(text, findings) {
+  if (!findings.length) return '<p>指摘はありませんでした。</p>';
+  return findings.map(f =>
+    `<p><b>「${esc(text.slice(f.index, f.index + f.length))}」</b> ${esc(f.message)} <code>${esc(f.ruleId)}</code></p>`
+  ).join('');
+}
+function topOfPage() {
+  main.focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+function refresh() {
+  const selected = answers[current];
+  for (const [i, button] of Array.from(el('choices').children).entries()) {
+    button.setAttribute('aria-pressed', String(selected === choices[i]));
+  }
+  el('clear').hidden = !selected;
+  el('status').textContent = selected ? `「${selected}」を選択中` : '未判定';
+  el('progress').textContent = progress();
+  el('jump').options[current].textContent = label(current);
+}
+function label(i) {
+  return `${i+1}　${items[i].title}${answers[i] ? '　✓' : ''}`;
+}
+function show(i) {
+  current = i;
+  el('alert').textContent = '';
+  const t = items[i];
+  main.innerHTML = `<p class="intro"><strong>Codexの改訂案は妥当ですか？</strong>　原文と改訂案を読み、下のボタンで判定してください。書き直しは不要です。</p>
+    <div class="top">
+      <div><p class="meta">${i + 1} / ${items.length}　${esc(t.genre)}</p><h1>${esc(t.title)}</h1></div>
+      <select id="jump" aria-label="別の文章を選ぶ">${items.map((_,k)=>`<option>${esc(label(k))}</option>`).join('')}</select>
+    </div>
+    <div class="grid">
+      <article class="old"><div class="row"><h3>原文</h3><small>全文　${Array.from(t.draft).length}字</small></div>
+        <p class="prose">${highlight(t.draft,t.originalFindings)}</p></article>
+      <article class="new"><div class="row"><h3>Codexの改訂案</h3><small>全文　${Array.from(t.revision).length}字</small></div>
+        <p class="prose">${esc(t.revision)}</p></article>
+    </div>
+    <dl>
+      <dt>事実メモ</dt><dd>${esc(t.memo)}</dd>
+      <dt>改訂の理由</dt><dd>${esc(t.reason)}</dd>
+    </dl>
+    <details><summary>下線は nihongo-slopless の指摘です。検査の詳細を見る</summary>
+      <p>原文と改訂案を同じ設定（${esc(t.profile)}）で検査しました。</p>
+      <h3>原文への指摘</h3>${inspection(t.draft,t.originalFindings)}
+      <h3>改訂案への指摘</h3>${inspection(t.revision,t.revisedFindings)}
+    </details>
+    <section class="decision" aria-labelledby="question">
+      <div class="row"><h2 id="question">この改訂案をどう判断しますか？</h2>
+        <div class="actions"><span id="status" role="status"></span><button class="small" id="clear">取り消す</button></div>
+      </div>
+      <div class="buttons" role="group" aria-labelledby="question" id="choices">${choices.map(c=>`<button>${esc(c)}</button>`).join('')}</div>
+    </section>
+    <nav>
+      <button id="prev" ${i===0?'disabled':''}>前へ</button><span class="small" id="progress"></span>
+      <div class="actions"><button id="all">判定一覧</button><button class="primary" id="next">${i+1===items.length?'結果を見る':'次へ　→'}</button></div>
+    </nav>`;
+  el('jump').selectedIndex = i;
+  el('jump').onchange = e => show(e.target.selectedIndex);
+  function decide(value) {
+    answers[i] = value;
+    unsaved = true;
+    refresh();
+  }
+  for (const [k, button] of Array.from(el('choices').children).entries()) button.onclick = () => decide(choices[k]);
+  el('clear').onclick = () => decide(null);
+  el('prev').onclick = () => show(i-1);
+  el('next').onclick = () => i+1===items.length ? list() : show(i+1);
+  el('all').onclick = list;
+  refresh();
+  topOfPage();
+}
+function list() {
+  main.innerHTML = `<div class="top"><h1>判定一覧</h1><button id="back">文章に戻る</button></div>
+    <p><strong>${progress()}</strong>　文章を選ぶと判定を見直せます。</p>
+    <p>${choices.map(c=>`${esc(c)}　${answers.filter(a=>a===c).length}件`).join('　／　')}</p>
+    <div class="actions"><button id="pending">未判定の文章へ</button><button class="primary" id="download">ここまでの判定を保存</button></div>
+    <div id="list">${items.map((t,i)=>`<button>${i+1}　${esc(t.title)}<span>${esc(answers[i] ?? '未判定')}</span></button>`).join('')}</div>`;
+  el('back').onclick = () => show(current);
+  el('pending').disabled = !answers.includes(null);
+  el('pending').onclick = () => show(answers.indexOf(null));
+  el('download').onclick = save;
+  for (const [i, button] of Array.from(el('list').children).entries()) button.onclick = () => show(i);
+  topOfPage();
+}
+function save() {
+  const decisions = answers.map((decision, i) => ({ id: i + 1, title: items[i].title, decision }));
+  const data = JSON.stringify({ version, current: current+1, decisions }, null, 2);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([data], {type:'application/json'}));
+  link.download = 'revision-review.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  unsaved = false;
+}
+el('save').onclick = save;
+el('resume').onclick = () => el('file').click();
+el('file').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = '';
+  try {
+    const data = JSON.parse(await file.text());
+    const rows = data.decisions;
+    if (data.version !== version || !Number.isInteger(data.current) || data.current < 1 || data.current > items.length ||
+      !Array.isArray(rows) || rows.length !== items.length ||
+      !rows.every((r,i) => r.id === i+1 && r.title === items[i].title && (r.decision === null || choices.includes(r.decision)))) throw Error();
+    if (unsaved && !confirm('今の未保存の判定を、ファイルの内容に置き換えますか？')) return;
+    answers = rows.map(r => r.decision);
+    unsaved = false;
+    show(data.current - 1);
+  } catch {
+    el('alert').textContent = 'この画面の「判定を保存」で作成したファイルを選んでください。今の判定は変わっていません。';
+    el('alert').scrollIntoView();
+  }
+};
+addEventListener('beforeunload', e => {
+  if (unsaved) { e.preventDefault(); e.returnValue = true; }
+});
+show(current);
+</script>
+</html>
