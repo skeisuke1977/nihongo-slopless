@@ -187,11 +187,24 @@ profileごとに件数期待を変える場合は、任意フィールド `expec
 
 `expectedRules` はルール単位の有無を評価し、`expectedCounts` は同じルールの件数を評価する。さらに、同一ルールの指摘が期待した箇所に出ているかまで確認したい場合は、任意フィールド `expectedFindings` を使う。
 
-`expectedFindings` の各要素には、`ruleId` または `rule` と、安定した照合手がかりとして `excerpt` または `messageIncludes` を指定する。`line` と `column` は補助条件として使えるが、単独では指定できない。ルールIDは `placeholder` のような短縮IDでも、`nihongo-slopless/placeholder` のような完全IDでもよい。
+`expectedFindings` の各要素には、`ruleId` または `rule` と、照合の手掛かりとなる `excerpt` または `messageIncludes` を指定する。ルールIDは `placeholder` のような短縮IDでも、`nihongo-slopless/placeholder` のような完全IDでもよい。
+
+原文のどこを指したかまで検査するには、次の条件を必要な分だけ加える。指定した条件はすべて同じ指摘で満たす必要がある。
+
+| 項目 | 基準 |
+|---|---|
+| `line`、`column` | 1始まりの行と列 |
+| `index` | 原文の先頭を0とする開始位置 |
+| `length` | 原文で指した範囲の長さ。1以上の整数 |
+
+列、開始位置、長さは JavaScript の文字列と同じ UTF-16 単位で数える。改行の CRLF は2単位で、絵文字の「😀」も2単位になる。Markdown の記号も原文の位置に含む。抜粋に同じ語が二度あっても、`index` と `length` を使えばどちらを指したか、末尾がずれていないかを検査できる。
+
+同じルールの複数の期待に `index` または `length` を一つでも指定すると、条件を満たす組み合わせを探して一対一で照合する。例えば「どちらかの TODO」と「先頭の TODO」をこの順に指定しても、二つの TODO があれば前者に二つ目を割り当てる。同じ指摘を二度使うことはない。
+
 `expectedFindings` に書いたルールは、ルール単位の期待集合にも含めて評価する。つまり、位置だけを書いたつもりのルールが集合評価で誤検出扱いになることはない。
 
 ```json
-{"id":"finding-001","text":"TODO: 概要を書く。\nFIXME: 連絡先を書く。","expectedRules":["placeholder"],"expectedFindings":[{"ruleId":"placeholder","line":1,"excerpt":"TODO"},{"ruleId":"placeholder","line":2,"excerpt":"FIXME"}]}
+{"id":"finding-001","text":"TODO: 概要を書く。\nFIXME: 連絡先を書く。","expectedRules":["placeholder"],"expectedFindings":[{"ruleId":"placeholder","line":1,"index":0,"length":4,"excerpt":"TODO"},{"ruleId":"placeholder","line":2,"excerpt":"FIXME"}]}
 ```
 
 profileごとに期待位置を変える場合は、任意フィールド `expectedFindingsByProfile` を使う。`--profile` が指定された場合はそのprofile、指定がない場合はレコードの `profile` 用の期待位置を優先し、該当がなければ `expectedFindings` を使う。

@@ -11,6 +11,11 @@ import { VERSION } from '../src/version.mjs';
 import { runExtractorTests } from './extractor-tests.mjs';
 import { runMarkdownAdjacencyTests } from './markdown-adjacency-tests.mjs';
 import { runClaimContextTests } from './claim-context-tests.mjs';
+import { runEvidenceContextTests } from './evidence-context-tests.mjs';
+import { runEditingPilotTests } from './editing-pilot-tests.mjs';
+import { runRevisionReviewTests } from './revision-review-tests.mjs';
+import { runEditingDesignTests } from './editing-design-tests.mjs';
+import { runRevisionTrialTests } from './revision-trial-tests.mjs';
 import { runPartialNegationTests, runConditionalClauseTests } from './partial-conditional-context-tests.mjs';
 
 function ruleIds(text, config = {}) {
@@ -528,6 +533,37 @@ expectRule('long-sentence', '本研究では、学生が生成AIを用いて作�
 expectNoRule('long-sentence', '- 受付で資料を配る\n- 教員が目的を説明する\n- 学生が質問を書く', {
   rules: { 'nihongo-slopless/long-sentence': ['warning', { maxChars: 18 }] },
 });
+// 箇条書きの番号・記号で警告の境界や重要度を動かさない。位置は原文のまま。
+{
+  const body = n => '文'.repeat(n - 1) + '。';
+  for (const marker of ['', '- ', '* ', '+ ', '1. ', '  12) ', '123.\t']) {
+    for (const n of [109, 110, 111, 169, 170, 171]) {
+      const text = '前文😀。\r\n' + marker + body(n);
+      const hits = findingsFor('long-sentence', text);
+      assert.equal(hits.length, n > 110 ? 1 : 0, marker + n);
+      if (!hits.length) continue;
+      const [hit] = hits;
+      assert.equal(hit.severity, n > 170 ? 'error' : 'warning');
+      assert(hit.message.includes('（' + n + '字）'));
+      assert.equal(hit.index, text.indexOf('\n') + 1 + marker.length - marker.trimStart().length);
+      assert.equal(hit.line, 2);
+      assert.equal(hit.column, hit.index - text.indexOf('\n'));
+      assert.equal(hit.length, 80);
+    }
+  }
+  expectNoRule('long-sentence', '12. ' + '文'.repeat(50) + '\n  ' + body(60));
+  expectNoRule('long-sentence', '\t3)\t' + body(171)); // 行頭のタブはインデントコード
+  expectNoRule('long-sentence', '  3)\t' + body(110));
+  expectRule('long-sentence', '  3)\t' + body(111));
+  expectNoRule('long-sentence', '- ' + body(110) + '\n  + ' + body(110));
+  expectRule('long-sentence', '1. 前文。- ' + body(110));
+  for (const sign of ['-1', '+2', '− ', '(1) ', '1.5 ', '2)式', '・']) {
+    expectRule('long-sentence', sign + body(110));
+  }
+  const custom = { rules: { 'nihongo-slopless/long-sentence': ['warning', { maxChars: 10, errorChars: 12 }] } };
+  expectNoRule('long-sentence', '12) ' + body(10), custom);
+  assert.equal(findingsFor('long-sentence', '12) ' + body(12), custom)[0].severity, 'warning');
+}
 expectNoRule('long-paragraph', '- 受付で資料を配る。\n- 教員が目的を説明する。\n- 学生が質問を書く。', {
   rules: { 'nihongo-slopless/long-paragraph': ['warning', { maxChars: 999, maxSentences: 2 }] },
 });
@@ -1498,6 +1534,16 @@ const invalidGoldsetExpectedFindingsLineOnly = runEvaluateCorpus([{
 assert.equal(invalidGoldsetExpectedFindingsLineOnly.status, 2, 'goldset validation should reject line-only expectedFindings');
 assert.match(invalidGoldsetExpectedFindingsLineOnly.stderr, /excerpt|messageIncludes/, 'line-only expectedFindings error should request a stable locator');
 
+for (const [field, value] of [['index', -1], ['index', 0.5], ['length', 0], ['length', '4']]) {
+  const invalidRange = runEvaluateCorpus([{
+    id: 'invalid-finding-range',
+    text: 'TODOを確認する。',
+    expectedFindings: [{ ruleId: 'placeholder', excerpt: 'TODO', [field]: value }],
+  }]);
+  assert.equal(invalidRange.status, 2, `invalid ${field} should fail goldset validation`);
+  assert(invalidRange.stderr.includes(`expectedFindings[0].${field}`));
+}
+
 const invalidGoldsetReviewStatus = runEvaluateCorpus([{
   id: 'invalid-review-status',
   text: '本文です。',
@@ -1616,6 +1662,51 @@ assert.deepEqual(matchingFindingsFile.unexpectedFindings, [], 'matching expected
 assert.equal(matchingFindingsPayload.findingSummary.expected, 2, 'findingSummary should count expected findings');
 assert.equal(matchingFindingsPayload.findingSummary.predicted, 2, 'findingSummary should count predicted findings for evaluated rules');
 assert.equal(matchingFindingsPayload.findingSummary.matched, 2, 'findingSummary should count matched findings');
+
+// UTF-16 offsets refer to the whole source, including the emoji and CRLF.
+const rangeFindings = runEvaluateCorpus([{
+  id: 'finding-source-range',
+  profile: 'general',
+  text: 'TODO😀\r\nTODO',
+  expectedFindingsByProfile: {
+    general: [
+      { ruleId: 'placeholder', excerpt: 'TODO', index: 8, length: 4 },
+      { ruleId: 'placeholder', excerpt: 'TODO', index: 0 },
+    ],
+  },
+}]);
+assert.equal(rangeFindings.status, 0, 'matching UTF-16 ranges should pass in either order');
+const rangedFile = parseJsonStdout(rangeFindings, 'source ranges').files[0];
+assert.deepEqual(rangedFile.matchedFindings.map(({ expected, actual }) =>
+  [expected.index, actual.index, actual.length]), [[8, 8, 4], [0, 0, 4]]);
+
+// A broad expectation can use the other occurrence if a later one needs the first.
+const anyTodo = { ruleId: 'placeholder', excerpt: 'TODO', length: 4 };
+const firstTodo = { ...anyTodo, index: 0 };
+const mixedRanges = runEvaluateCorpus([
+  { id: 'broad-first', text: 'TODO😀\r\nTODO', expectedFindings: [anyTodo, firstTodo] },
+  { id: 'specific-first', text: 'TODO😀\r\nTODO', expectedFindings: [firstTodo, anyTodo] },
+  { id: 'chained-matches', text: 'TODO TODO\nTODO',
+    expectedFindings: [{ ruleId: 'placeholder', excerpt: 'TODO', line: 1 }, anyTodo, firstTodo] },
+]);
+assert.equal(mixedRanges.status, 0, 'a matching assignment should pass in either order');
+assert.deepEqual(parseJsonStdout(mixedRanges, 'mixed ranges').files.map(file =>
+  file.matchedFindings.map(pair => pair.actual.index)), [[8, 0], [0, 8], [5, 10, 0]]);
+
+// The excerpt contains both occurrences. An incorrect start or end must fail independently.
+const rangeMismatch = runEvaluateCorpus([
+  { id: 'finding-wrong-occurrence', text: '今期は目標を100%達成したので、来期も目標を100%達成できると保証する。',
+    profile: 'research', expectedFindings: [{ ruleId: 'absolute-claim', excerpt: '100%', index: 6 }] },
+  { id: 'finding-wrong-length', text: 'TODOを確認する。',
+    expectedFindings: [{ ruleId: 'placeholder', excerpt: 'TODO', length: 5 }] },
+  { id: 'finding-cannot-reuse', text: 'TODO😀\r\nTODO', expectedFindings: [firstTodo, firstTodo] },
+], ['--summary']);
+assert.equal(rangeMismatch.status, 1, 'range mismatches should fail even with matching excerpts');
+const rangeReport = parseJsonStdout(rangeMismatch, 'range mismatches');
+assert.equal(rangeReport.findingSummary.mismatchedRecords, 3);
+assert.equal(rangeReport.findingSummary.matched, 1, 'the same occurrence cannot satisfy two expectations');
+assert.equal(rangeReport.findingMismatches['nihongo-slopless/absolute-claim'].unexpectedRecords[0].actual.index, 23);
+assert.equal(rangeReport.findingMismatches['nihongo-slopless/placeholder'].unexpectedRecords[0].actual.length, 4);
 
 const findingsOnlyExpectedRules = runEvaluateCorpus([{
   id: 'finding-only-placeholder-match',
@@ -1863,6 +1954,15 @@ await runExtractorTests();
 
 const markdownAdjacencyAssertions = runMarkdownAdjacencyTests();
 console.log(`ok - claim context: ${runClaimContextTests()} assertions`);
+console.log(`ok - evidence context: ${runEvidenceContextTests()} assertions`);
+await runEditingPilotTests();
+console.log('ok - editing pilot: 12 pairs, progress and summary');
+await runRevisionReviewTests();
+console.log('ok - Codex revision review: 27 original and revised texts');
+await runEditingDesignTests();
+console.log('ok - editorial design: 27 originals, 54 complete revisions, shared inputs');
+await runRevisionTrialTests();
+console.log('ok - revision trial: anonymous forms, saved answers and paired decisions');
 console.log(`ok - partial negation: ${runPartialNegationTests()} assertions`);
 console.log(`ok - conditional clause: ${runConditionalClauseTests()} assertions`);
 console.log(`ok - markdown adjacency direct assertions: ${markdownAdjacencyAssertions}`);

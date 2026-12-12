@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>改訂案を読む ｜ nihongo-slopless</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1c3232;--green:#115c50;--warm:#963e28;--muted:#51635f;--line:#cbd3cd;--card:#fffefa;--serif:"Yu Mincho","Hiragino Mincho ProN",serif}
+body{background:#f6f5f0;margin:0;color:var(--ink);font:16px/1.7 "Yu Gothic UI",Meiryo,sans-serif;line-break:strict;overflow-wrap:anywhere}
+header,main,footer{width:min(1120px,94%);margin:auto}
+.row,.actions,.nav,.brand,.top{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.row,.nav,.top{justify-content:space-between}
+header{padding:12px 0;border-bottom:2px solid var(--ink)}
+.brand{font:bold 1.15rem Georgia,serif}
+.brand b{font-size:1.6rem;color:var(--warm)}
+#badge{font:600 .84rem "Yu Gothic UI",sans-serif;border-left:1px solid #a4b3ad;padding-left:12px}
+button,select{font:inherit;color:inherit;padding:8px 14px;border:1px solid #9faea8;border-radius:6px;background:var(--card);max-width:100%;cursor:pointer}
+button{font-weight:600}
+button:not(:disabled):hover,select:hover{background:#e4eee7}
+button:disabled{cursor:default;opacity:.55}
+button:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #c26c3a;outline-offset:3px}
+button.primary,button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
+button.primary:not(:disabled):hover,button[aria-pressed=true]:hover{background:#0a473f}
+.small,footer,summary{color:var(--muted);font-size:.91rem}
+main:focus{outline:0}
+.top{margin:18px 0 10px}
+.counter{font-size:1rem;letter-spacing:.05em;color:var(--green);font-weight:700}
+progress{display:block;height:7px;accent-color:var(--green);width:100%;margin-top:5px}
+h1,h2,p{margin:0}
+h1{font:700 clamp(1.26rem,2.5vw,1.6rem)/1.6 var(--serif);margin-bottom:5px}
+h2{font-size:1rem;letter-spacing:.035em}
+.intro{margin:14px 0 12px}
+.purpose{background:#e3eee8;padding:12px 18px;border-left:4px solid var(--green);border-radius:0 5px 5px 0}
+.purpose b,.pill{margin-right:12px;font-weight:700;color:var(--green)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:17px}
+.source{padding:15px 2px 18px}
+.source h2{font-size:.97rem;color:#77513e;margin-bottom:4px}
+.copy,.purpose,.summary-text{white-space:pre-wrap}
+#draft,.proposal .copy{font:500 1.09rem/1.9 var(--serif)}
+#memo{color:#314e4b;line-height:1.8}
+.proposal{min-width:0;background:var(--card);padding:17px 20px 18px;border-radius:8px;border:1px solid var(--line);border-top:3px solid var(--green);display:flex;flex-direction:column}
+.proposal h2{color:var(--green)}
+.proposal .copy{font-size:1.14rem;margin:6px 0 19px}
+.results{margin-top:auto;border-top:1px solid var(--line);padding-top:11px}
+.results .row{margin-bottom:9px;min-height:1.8em}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.options button{padding:9px 3px;font-size:.96rem}
+.undo{font-size:.86rem;padding:0 3px;background:none;border:0;text-decoration:underline;text-underline-offset:3px}
+.selection{font-size:.92rem;font-weight:600;color:var(--green)}
+#proposals:has(.proposal:only-child){grid-template-columns:1fr}
+.proposal:only-child .options{grid-template-columns:repeat(4,1fr)}
+.nav{margin:16px 0}
+#alert{color:var(--warm);font-size:.92rem}
+#notice{color:var(--green);font-weight:600}
+#alert:not(:empty),#notice:not(:empty){margin:11px 0}
+#dirty{font-size:.88rem;color:var(--warm)}
+details{margin:15px 0;font-size:.93rem}
+summary{cursor:pointer;text-decoration:underline;text-underline-offset:4px;font-weight:600}
+details p{margin:8px 0}
+footer{margin-top:18px;padding:14px 0 25px;border-top:1px solid var(--line)}
+#list{display:grid;gap:9px;margin:16px 0}
+#list button{display:grid;grid-template-columns:2em 1fr auto;gap:10px;align-items:baseline;text-align:left;padding:12px 16px}
+#list span{font-weight:400}
+#list strong{color:var(--green);font-size:.91rem}
+#review h1{margin-top:18px}
+#review .actions{margin-top:15px}
+[hidden]{display:none!important}
+@media(max-width:790px){
+ .grid{grid-template-columns:1fr;gap:14px}
+ .source{padding-block:13px}
+ .proposal{padding:14px}
+ .proposal:only-child .options{grid-template-columns:1fr 1fr}
+ header .actions{width:100%}
+ #list button{grid-template-columns:2em 1fr}
+ #list strong{grid-column:2}
+ button,select{padding:8px 10px}
+ .purpose{padding:10px 12px}
+ .small,footer{font-size:.87rem}
+ .options button{font-size:.94rem}
+ .nav .actions{gap:6px}
+}
+</style>
+<header class="row">
+  <div class="brand"><b>¶</b> nihongo-slopless <span id="badge"></span></div>
+  <div class="actions">
+    <span id="dirty"></span>
+    <button id="load">続きから</button><input id="file" type="file" accept=".json,application/json" hidden>
+    <button id="save" class="primary">判定を保存</button>
+  </div>
+</header>
+<main tabindex="-1">
+  <p id="alert" role="alert"></p><p id="notice" role="status"></p>
+  <div class="top">
+    <div><span id="count" class="counter" aria-live="polite"></span>
+      <progress id="progress" aria-label="回答済みの案"></progress></div>
+    <div class="actions"><select id="jump" aria-label="用件を選ぶ"></select><button id="all">判定一覧</button></div>
+  </div>
+  <div id="entry">
+    <div class="intro">
+      <h1>この読者に、改訂案をそのまま使えますか？</h1>
+      <p id="instruction"></p>
+    </div>
+    <p class="purpose"><b>読者の用件</b><span id="purpose"></span></p>
+    <div class="grid source">
+      <section><h2>原文</h2><p id="draft" class="copy"></p></section>
+      <section><h2>事実メモ</h2><p id="memo" class="copy"></p></section>
+    </div>
+    <div id="proposals" class="grid"></div><!-- PREFERENCE -->
+    <nav class="nav">
+      <button id="prev">← 前へ</button>
+      <div class="actions"><span class="small" id="position"></span><button id="next" class="primary"></button></div>
+    </nav>
+  </div>
+  <section id="review" hidden>
+    <h1>判定一覧</h1>
+    <p id="totals"></p>
+    <div class="actions">
+      <button id="back">文章に戻る</button><button id="pending">未回答の案へ</button>
+      <button id="download" class="primary">判定を保存</button>
+    </div>
+    <div id="list"></div>
+  </section>
+  <details>
+    <summary>選び方と保存方法</summary>
+    <p>そのまま使える案は「妥当」、直したい箇所がある案は「要修正」を選びます。元の文章を使いたければ「原文のほうがよい」、決めかねる場合は「判断保留」を選べます。書き直しやコメントの記入は不要です。</p>
+    <p>未回答のまま次に進むこともできます。一覧からいつでも変更できます。同じ原文が再び出たら、その画面の読者の用件をお読みください。</p>
+    <p>中断するときは「判定を保存」でファイルをダウンロードしてください。この画面を開き直し、「続きから」で保存したファイルを選ぶと再開できます。</p>
+  </details>
+</main>
+<footer>自動保存・自動送信はありません。保存ファイルに原文、改訂案、氏名は入りません。</footer>
+<template id="proposal">
+  <article class="proposal">
+    <h2></h2><p class="copy"></p>
+    <div class="results">
+      <div class="row"><span class="selection"></span><button class="undo">取り消す</button></div>
+      <div class="options" role="group"></div>
+    </div>
+  </article>
+</template>
+<script>
+/* FORM */
+const $ = id => document.getElementById(id);
+const main = document.querySelector('main');
+const pages = form.pages;
+let state = blankAnswers(form);
+let dirty = false;
+const answer = id => state.answers.find(a => a.id === id);
+const values = p => p.proposals.map(a => answer(a.id).decision);
+const done = p => values(p).filter(Boolean).length;
+$('badge').textContent = form.practice ? '操作の練習' : '改訂案の判定';
+for (let i=0; i<pages.length; i++) $('jump').add(new Option('', String(i+1)));
+function resetTop() {
+  $('notice').textContent = '';
+  $('alert').textContent = '';
+  main.focus({ preventScroll: true });
+  window.scrollTo(0,0);
+}
+function refresh() {
+  const n = state.answers.filter(a => a.decision !== null).length;
+  const total = state.answers.length;
+  $('progress').max = total;
+  $('progress').value = n;
+  $('count').textContent = `回答済み　${n} / ${total} 案`;
+  $('dirty').textContent = dirty ? '未保存' : '';
+  for (let i=0; i<pages.length; i++) {
+    const p = pages[i];
+    $('jump').options[i].textContent = `用件 ${i+1}　${done(p)} / ${p.proposals.length} 案`;
+  }
+  $('jump').value = state.page;/* UPDATE_PREFERENCE */
+}
+function addProposal(a, name) {
+  const panel = $('proposal').content.cloneNode(true);
+  panel.querySelector('h2').textContent = name;
+  panel.querySelector('.copy').textContent = a.text;
+  const selection = panel.querySelector('.selection');
+  const undo = panel.querySelector('.undo');
+  const group = panel.querySelector('.options');
+  group.setAttribute('aria-label', name + 'の判定');
+  undo.setAttribute('aria-label', name + 'の判定を取り消す');
+  function reflect() {
+    const result = answer(a.id).decision;
+    selection.textContent = result ? '選択中　' + result : '未回答';
+    undo.hidden = !result;
+    for (const b of group.children) b.setAttribute('aria-pressed', String(b.textContent === result));
+  }
+  function choose(value) {
+    if (answer(a.id).decision === value) return;
+    answer(a.id).decision = value;
+    dirty = true;
+    $('notice').textContent = '';
+    $('alert').textContent = '';
+    reflect();
+    refresh();
+  }
+  undo.onclick = () => { choose(null); group.firstElementChild.focus(); };
+  for (const choice of form.choices) {
+    const b = document.createElement('button');
+    b.textContent = choice;
+    b.onclick = () => choose(choice);
+    group.append(b);
+  }
+  reflect();
+  $('proposals').append(panel);
+}
+function openPage(index) {
+  $('review').hidden = true;
+  $('entry').hidden = false;
+  $('all').hidden = false;
+  state.page = index;
+  const page = pages[index-1];
+  const dual = page.proposals.length === 2;
+  $('instruction').textContent = dual
+    ? '原文と事実メモを読み、案1と案2をそれぞれ判定してください。両方に同じ判定を選べます。'
+    : '二つの案の本文が同じため、一度だけ判定してください。両方の案に反映します。';
+  for (const field of ['purpose','draft','memo']) $(field).textContent = page[field];
+  $('proposals').replaceChildren();
+  page.proposals.forEach((a,i) => addProposal(a, dual ? '案' + (i+1) : '改訂案'));
+  $('position').textContent = `用件 ${index} / ${pages.length}`;
+  $('prev').disabled = index === 1;
+  $('next').textContent = index===pages.length ? '一覧で確認' : '次へ →';
+  refresh();
+  resetTop();
+}
+function review() {
+  $('entry').hidden = true;
+  $('all').hidden = true;
+  $('review').hidden = false;
+  const left = state.answers.filter(a => a.decision === null).length;
+  $('totals').textContent = left
+    ? `未回答の案が${left}件あります。用件を選ぶと、その画面に戻れます。`
+    : '全案に回答しました。見直しが済んだら「判定を保存」でJSONファイルをダウンロードしてください。';
+  $('pending').disabled = !left;
+  $('list').replaceChildren();
+  pages.forEach((p,i) => {
+    const b = document.createElement('button');
+    const n = document.createElement('b');
+    const label = document.createElement('span');
+    const status = document.createElement('strong');
+    n.textContent = i+1;
+    label.textContent = p.purpose;
+    status.textContent = values(p).map(v=>v??'未回答').join(' ／ ');/* SHOW_PREFERENCE */
+    b.append(n,label,status);
+    b.onclick = () => openPage(i+1);
+    $('list').append(b);
+  });
+  resetTop();
+}
+$('prev').onclick = () => openPage(state.page-1);
+$('next').onclick = () => state.page===pages.length ? review() : openPage(state.page+1);
+$('all').onclick = review;
+$('back').onclick = () => openPage(state.page);
+$('pending').onclick = () => openPage(1 + pages.findIndex(p => values(p).includes(null)));
+$('jump').onchange = e => {openPage(Number(e.target.value));};
+function save() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state,null,2)], { type:'application/json' }));
+  a.download = (form.practice ? 'revision-practice-' : 'revision-trial-') + form.version.slice(0,8) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href),30000);
+  dirty = false;
+  refresh();
+  $('alert').textContent = '';
+  $('notice').textContent = 'ダウンロード先に ' + a.download + ' があるかご確認ください。';
+}
+$('save').onclick = $('download').onclick = save;
+$('load').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = '';
+  try {
+    if (file.size > 100000) throw Error();
+    const restored = JSON.parse(await file.text());
+    if (!validAnswers(form,restored)) throw Error();
+    if (dirty && !confirm('未保存の判定を読み込んだ内容で置き換えますか？')) return;
+    state = restored;
+    dirty = false;
+    openPage(state.page);
+    $('notice').textContent = '保存した判定を読み込みました。';
+  } catch {
+    $('notice').textContent = '';
+    $('alert').textContent = 'この版の画面で保存した判定ファイルを選んでください。今の回答は変わっていません。';
+    $('alert').scrollIntoView();
+  }
+};
+window.addEventListener('beforeunload', e => {
+  if (dirty) { e.preventDefault(); e.returnValue = true; }
+});
+openPage(1);
+</script>
+</html>

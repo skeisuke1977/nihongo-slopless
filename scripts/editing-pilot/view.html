@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>推敲の比較 ｜ nihongo-slopless</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182e32;--teal:#00695d;--soft:#526364;--rule:#cccec4;--accent:#ab4124;--paper:#fffefa}
+body{margin:0;background:#f5f3eb;color:var(--ink);font:16px/1.8 'Yu Gothic UI','Hiragino Sans',sans-serif;line-break:strict;overflow-wrap:anywhere}
+header,main,footer{width:min(960px,92%);margin:auto}
+header,footer,.row{display:flex;gap:14px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+header,footer{padding:18px 0;font-size:.9rem}
+header{border-bottom:2px solid var(--ink)}
+header b{font:700 1.1rem Georgia,serif;letter-spacing:.025em}
+header b:before{content:'¶';color:var(--accent);margin-right:.55em;font-size:1.3em}
+footer{border-top:1px solid var(--rule);color:var(--soft)}
+main{margin-block:clamp(16px,2.5vw,32px)}
+h1,h2,h3,p{margin:0 0 .75em}
+h1,h2,.draft{font-family:'Yu Mincho','Hiragino Mincho ProN',serif}
+h1,h2{line-height:1.5;letter-spacing:.04em;text-wrap:balance}
+h1{font-size:clamp(1.65rem,4vw,2.5rem)}
+h2{font-size:1.4rem}
+h3,.label{font-size:.9rem;letter-spacing:.08em;font-weight:700;color:var(--teal)}
+.label{display:block;margin-bottom:.5em}
+.hero{font-size:clamp(1.7rem,4.4vw,2.55rem);margin-bottom:.5em}
+small,.muted{font-size:.9rem;color:var(--soft)}
+.paper{padding:clamp(16px,3vw,32px);border:1px solid var(--rule);background:var(--paper);box-shadow:0 3px 0 #14222308}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(18px,3vw,38px)}
+.draft{font-size:1.15rem;white-space:pre-wrap;font-weight:600;overflow-wrap:anywhere}
+.example{margin:20px 0;padding:18px 0;border-block:1px solid var(--rule)}
+.example p:last-child{margin-bottom:0}
+.answer{background:#e8f3ed;border-left:3px solid var(--teal);padding:14px 18px}
+.prompt{font-weight:600;margin-bottom:16px}
+.text-info{margin-top:8px;font-size:.93rem;color:var(--teal)}
+details{margin:1em 0}
+summary{color:var(--teal);font-weight:700;cursor:pointer}
+.item{margin-top:14px;padding-top:14px;border-top:1px solid var(--rule)}
+.item h3{margin-bottom:.3em}
+.hint{margin-top:16px;padding:12px 16px;border-left:3px solid var(--accent);background:#fcf2e9;font-size:.95rem}
+mark{background:#fbe4cd;color:inherit;border-bottom:1px solid var(--accent)}
+.actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:20px 0 0}
+button,textarea,select{font:inherit;color:inherit}
+button,select{border:1px solid var(--teal);border-radius:4px;padding:.55em 1em;background:var(--paper);cursor:pointer}
+button{font-weight:700;color:var(--teal)}
+button.primary{color:white;background:var(--teal);padding-inline:1.4em}
+button:hover{box-shadow:inset 0 0 0 2px var(--teal)}
+button.primary:hover{background:#004e46}
+main:focus{outline:none}
+:focus-visible{outline:3px solid #d08339;outline-offset:3px}
+textarea{display:block;width:100%;padding:12px;resize:vertical;min-height:145px;background:#fffffd;border:2px solid var(--teal);border-radius:4px}
+label{display:block;margin:6px 0}
+input[type=checkbox]{width:1.2em;height:1.2em;vertical-align:middle;accent-color:var(--teal)}
+#timer{font:700 1.5rem monospace;color:var(--teal)}
+#timer.urgent,[role=alert]{color:var(--accent)}
+progress{display:block;width:100%;height:6px;accent-color:var(--teal);margin:10px 0 17px}
+table{border-collapse:collapse;width:100%;text-align:center;font-variant-numeric:tabular-nums;margin-bottom:24px}
+th,td{border-bottom:1px solid var(--rule);padding:7px 3px}
+th{color:var(--teal);font-size:.88rem}
+th:first-child,td:first-child{text-align:left}
+@media(max-width:690px){
+  .hero{font-size:clamp(1.35rem,5.8vw,1.95rem)}
+  .grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .example{margin:14px 0}h2{margin-bottom:.3em}
+  header,footer{gap:3px;padding:10px 0}
+  #timer{font-size:1.1rem}
+  .actions button{flex-grow:1} table{font-size:.86rem} th{font-size:.77rem}
+}
+</style>
+<header><b>nihongo-slopless</b><span>日本語の推敲　／　予備試験</span></header>
+<main id="main" tabindex="-1"></main>
+<footer><span>このページは入力内容を外部に送信しません。</span><span>自作の例文のみを使用</span></footer>
+<script type="module">
+/* STUDY */
+/* DATA */
+const main = document.querySelector('#main');
+const element = id => document.getElementById(id);
+const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+let state = { version, edits: [], reviews: [] };
+let unsaved = false;
+window.addEventListener('beforeunload', event => {
+  if (unsaved) { event.preventDefault(); event.returnValue = true; }
+});
+function show(content) {
+  main.innerHTML = content;
+  main.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+function download(filename, data) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+function progress(title, n) {
+  return `<div class="row"><b>${title}　${n + 1} / 24</b><span id="timer"></span></div>
+    <progress aria-label="${title}の完了数" value="${n}" max="24"></progress>`;
+}
+const example = {
+  title: '図書室の休室', draft: '図書室はしばらくお休みです。',
+  memo: '図書室は蔵書点検のため、6月3日から5日まで休室。6日から通常どおり開室。',
+  question: 'いつから図書室を使えますか。',
+  answer: '蔵書点検のため、図書室は6月3日から5日まで休みます。6日から通常どおり利用できます。',
+};
+const assignments = {
+  research: '調査で分かったことが伝わるように、研究概要を書き直してください。',
+  business: '仕事を引き継ぐ人に伝わるように、業務連絡を書き直してください。',
+  public: '読んだ人が手続きできるように、案内文を書き直してください。',
+};
+const count = text => Array.from(text).length;
+function facts(t) {
+  return `<h3>事実メモ</h3><p>${escape(t.memo)}</p><h3>読者が知りたいこと</h3><p>${escape(t.question)}</p>`;
+}
+function fullText(label, text) {
+  return `<h3>${label}　${count(text)}字</h3><p class="draft">${escape(text)}</p>`;
+}
+function compare(t, text) {
+  return fullText('元の下書き', t.draft) +
+    fullText(text === t.draft ? 'あなたの文章（下書きのまま）' : 'あなたが書いた全文', text);
+}
+function historyPanel() {
+  if (!state.edits.length) return '';
+  return `<details><summary>記録した文章を全文で見る（${state.edits.length}題）</summary>
+    ${state.edits.map((edit, i) => `<section class="item"><h2>${i + 1}題目　${escape(plan[i].title)}</h2>
+      ${compare(plan[i], edit.text)}</section>`).join('')}</details>`;
+}
+function intro() {
+  show(`<div class="paper">
+    <span class="label">研究概要　／　業務連絡　／　案内文</span>
+    <h1 class="hero">メモをもとに、下書きを書き直す</h1>
+    <p>読者にはメモが見えません。<strong>読者にそのまま渡せる文章</strong>を入力してください。下書きより長くなっても構いません。</p>
+    <div class="grid example">
+      <section><h3>例　／　元の下書き</h3><p class="draft">${example.draft}</p>
+        <h3>事実メモ</h3><p>${example.memo}</p></section>
+      <section class="answer"><h3>書き直しの一例</h3><p class="draft">${example.answer}</p>
+        <p>これで、図書室をいつから使えるかが分かります。</p></section>
+    </div>
+    <p>入力欄には最初、下書きと同じ文が入っています。自分で加筆・修正し、全文を確認してから記録します。</p>
+    <p class="muted">本番は全24題、1題2分です。半分の課題にリンターの指摘が出ます。最後に、指摘を隠して読み返し、読者の疑問に答えられた題数を比べます。</p>
+    <div class="actions"><button class="primary" id="practice">例題で練習する（時間制限なし）</button>
+      <button id="start">本番の1題目を開く</button>
+      <button id="resume">保存した続きから</button><input type="file" accept=".json" id="file" hidden></div>
+    <small>すべて架空の例です。個人情報は入力しないでください。進捗は各題のあとで手動保存できます。</small>
+    <div role="alert" id="error"></div></div>`);
+  element('practice').onclick = () => edit({ practice: true });
+  element('start').onclick = () => edit();
+  element('resume').onclick = () => element('file').click();
+  element('file').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      const copy = JSON.parse(await file.text());
+      if (!validProgress(plan, version, copy, compatibleVersions)) throw Error();
+      state = { version, edits: copy.edits, reviews: copy.reviews };
+      pause();
+    } catch {
+      element('error').textContent = '「進捗を保存」で保存した progress- で始まるファイルを選んでください。集計だけのファイルからは再開できません。';
+    }
+  };
+}
+function edit({ practice = false, text, spent = 0 } = {}) {
+  const n = state.edits.length;
+  const t = practice ? example : plan[n], h = t.hint;
+  let original = escape(t.draft);
+  if (h) original = escape(t.draft.slice(0, h.index)) + '<mark>' +
+    escape(t.draft.slice(h.index, h.index + h.length)) + '</mark>' + escape(t.draft.slice(h.index + h.length));
+  const top = practice ? '<span class="label">練習　／　時間制限なし・集計外</span>' :
+    progress('本番', n) + `<span class="label">${profiles[t.profile]}　／　${h ? '指摘あり' : '通常の推敲'}</span>`;
+  show(top + `<h1>${escape(t.title)}</h1>
+    <p class="prompt">${practice ? '図書室がいつ開くか、利用者に伝わるお知らせを書いてみましょう。' : assignments[t.profile]}</p>
+    <div class="paper grid"><section>
+    <h3>元の下書き　${count(t.draft)}字</h3><p class="draft">${original}</p>${facts(t)}
+    ${h ? `<div class="hint"><strong>下書きへの指摘</strong><br>${escape(h.message)}</div>` : ''}</section>
+    <section><label class="label" for="revision">ここで書き直してください</label>
+    <p class="muted" id="guide">最初は下書きと同じ文です。読者の疑問に答えられるよう、メモを使ってこの欄の文を直してください。</p>
+    <textarea id="revision" aria-describedby="guide status" spellcheck="false" autocomplete="off"></textarea>
+    <div class="text-info" id="status"></div><div role="alert" id="empty"></div>
+    ${practice ? '<small>何度でも練習できます。練習の文章は本番の記録に入りません。</small>' :
+      '<small>2分経つと入力を止めて、全文を表示します。記録する前に内容を確認できます。</small>'}
+    <div class="actions"><button class="primary" id="lock">書いた全文を確認する</button>
+    ${practice ? '<button id="back">説明に戻る</button>' : ''}</div></section></div>`);
+  const box = element('revision');
+  box.value = text ?? t.draft;
+  const start = performance.now();
+  const elapsed = () => Math.min(limit * 1000, spent + performance.now() - start);
+  let timer, composing = false, finished = false;
+  function status() {
+    const length = count(box.value);
+    element('status').textContent = box.value === t.draft ? `下書きのままです（${length}字）` : `入力した全文　${length}字`;
+    element('empty').textContent = '';
+    if (box.scrollHeight > box.clientHeight) box.style.height = (box.scrollHeight + 6) + 'px';
+  }
+  box.oninput = status;
+  status();
+  // 日本語の変換中に制限時間を迎えたら、確定文字が欄に反映されるまで待つ。
+  box.oncompositionstart = () => { composing = true; };
+  box.oncompositionend = () => { composing = false; };
+  function finish() {
+    if (finished || !box.isConnected || composing) return;
+    const duration = elapsed();
+    const empty = !box.value.trim();
+    if (empty && (practice || duration < limit * 1000)) {
+      element('empty').textContent = '空欄です。読者に渡す文章を入力してください。';
+      box.focus();
+      return;
+    }
+    finished = true;
+    clearInterval(timer);
+    // 確認時に入力欄の値を直接読み、空白と改行を含めてそのまま渡す。
+    if (practice) return practiceResult(box.value);
+    record(t, { text: empty ? t.draft : box.value, seconds: Math.max(1, Math.ceil(duration / 1000)) }, duration, empty);
+  }
+  element('lock').onclick = finish;
+  if (practice) {
+    element('back').onclick = intro;
+    return;
+  }
+  unsaved = true;
+  function update() {
+    const left = limit - Math.floor(elapsed() / 1000);
+    const clock = element('timer');
+    clock.textContent = `残り ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    clock.classList.toggle('urgent', left <= 20);
+    if (left === 0) {
+      if (composing) clock.textContent = '変換を確定してください';
+      else finish();
+    }
+  }
+  timer = setInterval(update, 250);
+  update();
+}
+
+function practiceResult(text) {
+  show(`<span class="label">練習　／　時間制限なし・集計外</span>
+    <h1>いつから図書室を使えるか、伝わりますか。</h1>
+    <div class="paper"><div class="grid">
+      <section>${compare(example, text)}</section>
+      <section class="answer">${fullText('書き直しの一例', example.answer)}
+      <p>書き方は自由です。読者が「6日から使える」と分かれば、問いに答えられています。</p></section>
+    </div>
+    <div class="actions"><button id="retry">もう一度書き直す</button>
+    <button class="primary" id="start">本番の1題目を開く（2分）</button>
+    <button id="back">説明に戻る</button></div></div>`);
+  element('retry').onclick = () => edit({ practice: true, text });
+  element('start').onclick = () => edit();
+  element('back').onclick = intro;
+}
+
+function record(t, entry, duration, empty) {
+  const timedOut = duration >= limit * 1000;
+  const unchanged = entry.text === t.draft;
+  const notice = empty ? '時間切れの時点で入力が空でした。元の下書きを表示しています。' :
+    timedOut ? '2分が経ちました。入力を止め、その時点の文章を表示しています。' :
+    '記録する前に、書いた文章を確認してください。';
+  show(`<span class="label">本番　${state.edits.length + 1} / 24　・　編集 ${entry.seconds}秒</span>
+    <h1>この文章で記録しますか。</h1><p>${notice}</p><div class="paper grid">
+    <section>${compare(t, entry.text)}
+      ${timedOut ? '' : '<button id="retry">書き直しに戻る</button>'}
+      <details><summary>事実メモと読者の疑問を確認</summary>${facts(t)}</details></section>
+    <section><h3>編集の振り返り　／　時間制限なし</h3>
+    ${t.assisted ? `<p>${escape(t.hint.message)}</p><label for="decision">指摘をどう扱いましたか</label>
+    <select id="decision"><option value="">選択してください</option>${decisions.map(d => `<option>${d}</option>`).join('')}</select>` : ''}
+    <p class="muted">当てはまるものだけ選んでください。何もなければ、チェックせずに進めます。</p>
+    <label><input type="checkbox" id="unneeded"> 不要な手直しをした</label>
+    <label><input type="checkbox" id="lost"> 意図した表現が消えた</label>
+    ${t.assisted ? `<label><input type="checkbox" id="invented"> 指摘を受けて未確認の事実を加えた</label>
+    <label><input type="checkbox" id="missed"> リンターが大事な箇所を見逃した</label>` : ''}
+    <div role="alert" id="error"></div><div class="actions">
+      <button class="primary" id="record">${unchanged ? '下書きのまま記録する' : 'この文章で記録する'}</button></div></section></div>`);
+  if (!timedOut) element('retry').onclick = () => edit({ text: entry.text, spent: duration });
+  element('record').onclick = () => {
+    const decision = element('decision')?.value ?? null;
+    if (t.assisted && !decision) {
+      element('error').textContent = '指摘の扱いを選んでください。迷う場合は「判断保留」を選べます。';
+      return;
+    }
+    state.edits.push({ ...entry, decision, unneeded: element('unneeded').checked, lost: element('lost').checked,
+      invented: element('invented')?.checked ?? false, missed: element('missed')?.checked ?? false });
+    pause();
+  };
+}
+function pause() {
+  const n = state.edits.length, r = state.reviews.length;
+  if (r === 24) return results();
+  const editing = n < 24;
+  show(`<div class="paper"><span class="label">推敲　${n} / 24　　読み返し　${r} / 24</span>
+    <h1>${editing ? '次の課題に進みます' : '条件を隠して読み返します'}</h1>
+    <p>${editing ? '次の課題を開くと、2分間の計測が始まります。' : '初稿と指摘を隠し、順序を変えて改稿だけを表示します。時間制限はありません。'}</p>
+    ${editing ? historyPanel() : ''}
+    <p class="muted">ここで休む場合は進捗を保存してください。ファイルには記録した文章が全文入ります。</p>
+    <div class="actions"><button class="primary" id="next">${editing ? `${n + 1}題目を開く` : '読み返しへ'}　→</button>
+      <button id="save">進捗を保存</button></div></div>`);
+  element('next').onclick = editing ? () => edit() : review;
+  element('save').onclick = () => {
+    download(`progress-${n}-${r}.json`, state);
+    unsaved = false;
+  };
+}
+function review() {
+  const n = state.reviews.length;
+  const i = reading[n];
+  show(progress('読み返し', n) + `<h1>この文章で答えられますか</h1>
+    <div class="paper">${fullText('記録した全文', state.edits[i].text)}
+    ${facts(plan[i])}<p class="muted">読者が本文だけで答えを得られるかを判定します。事実メモと食い違うときは「メモと矛盾する」を優先してください。</p>
+    <div class="actions"><button data-review="yes">答えられる</button>
+    <button data-review="missing">情報が足りない</button><button data-review="conflict">メモと矛盾する</button></div>
+    <div class="actions"><button id="rest">休憩・進捗の保存へ</button></div></div>`);
+  element('rest').onclick = pause;
+  for (const button of main.querySelectorAll('[data-review]')) button.onclick = () => {
+    if (state.reviews.length !== n) return;
+    unsaved = true;
+    state.reviews.push(button.dataset.review);
+    if (state.reviews.length === 24) results();
+    else review();
+  };
+}
+function results() {
+  const summary = summarize(plan, state);
+  const { conditions, groups, difference, invented, missed, slower } = summary;
+  const [a, b] = conditions;
+  const gains = groups.filter(g => g.assisted > g.usual);
+  const advice = invented ? '未確認の事実を加えた箇所を見直します。' :
+    slower ? '指摘ありで時間の中央値が2割以上延びました。表示量と文言を見直します。' :
+    difference < 2 ? '成功数が2件以上増えるという再試験の目安には届きませんでした。' :
+    gains.length === 1 ? `差が出た「${profiles[gains[0].profile]}」に絞り、別の題材で試します。` :
+      '別の題材でもう一度試す目安に届きました。';
+  show(`<span class="label">読み返し完了　／　本人による予備試験</span><h1>問いに答えられた文章</h1>
+    <div class="paper"><h2>通常 ${a.success} / 12　　指摘あり ${b.success} / 12</h2>
+    <p>指摘ありから通常を引いた差は ${difference > 0 ? '+' : ''}${difference} 件です。各用途は4組ずつです。</p>
+    <table><thead><tr><th>用途</th><th>通常</th><th>指摘あり</th><th>通常だけ成功</th><th>指摘ありだけ成功</th></tr></thead>
+    <tbody>${groups.map(g => `<tr><td>${profiles[g.profile]}</td><td>${g.usual}</td><td>${g.assisted}</td><td>${g.onlyUsual}</td><td>${g.onlyAssisted}</td></tr>`).join('')}</tbody></table>
+    <table><thead><tr><th>条件</th><th>時間の中央値</th><th>上限到達</th><th>不要な変更</th><th>表現の消失</th></tr></thead>
+    <tbody>${conditions.map(c => `<tr><td>${c.assisted ? '指摘あり' : '通常'}</td><td>${c.seconds}秒</td><td>${c.atLimit}</td><td>${c.unneeded}</td><td>${c.lost}</td></tr>`).join('')}</tbody></table>
+    <h3>指摘をどう扱ったか</h3>
+    <p>${decisions.map(d => d + ' ' + summary.decisions[d] + '件').join('　')}<br>未確認の事実の追加 ${invented}件　見逃しの申告 ${missed}件</p>
+    <p class="hint">${advice} 同じ人が編集と判定を行うため、ここから一般的な効果は判断できません。</p>
+    ${historyPanel()}
+    <div class="actions"><button class="primary" id="summary">集計だけ保存</button><button id="all">全文を含めて保存</button></div></div>`);
+  element('summary').onclick = () => { download('summary.json', { version, ...summary }); unsaved = false; };
+  element('all').onclick = () => { download('progress-24-24.json', state); unsaved = false; };
+}
+intro();
+</script>
+</html>

@@ -52,7 +52,7 @@ const effects = [
 
 // 数値・量を表すパターン (０〜９は全角数字 U+FF10〜U+FF19)
 const numericPatterns = [
-  '[0-9\\uFF10-\\uFF19]+(?:[.．][0-9\\uFF10-\\uFF19]+)?\\s*(?:%|％|パーセント|ポイント|倍|割|分|人|件|台|社|店|校|名|億|兆|万|円|円台|m|km|kg|分間|秒|分|時間)',
+  '[0-9\\uFF10-\\uFF19]+(?:[.．][0-9\\uFF10-\\uFF19]+)?\\s*(?:%|％|パーセント|ポイント|倍|割|分|人|件|台|社|店|校|名|億|兆|万|千円|円|円台|m|km|kg|分間|秒|分|時間)',
   '(?:半|[1-9])(?:割|分|倍)',
   '[0-9\\uFF10-\\uFF19]+(?:年|か月|ヶ月|カ月|月|週|日|時間)',
 ];
@@ -108,10 +108,27 @@ function inQuotedSpan(sentenceText, relativeIndex) {
   return open2 > close2;
 }
 
-function isInListLineWithCounter(line) {
-  // 「- 来場者300人」のような短いリスト行は、数値が文末にあれば文窓では拾われる。
-  // ここは特別扱いしない。
-  return /^\s*(?:[-+*]|\d+[.)])\s+/u.test(line);
+// 人数や件数は、待ち時間や費用の変化量にはならない。
+// 「待ち時間を記録した。利用者が80人に増加」のような別の主語まで広げない。
+const timeSubject = /時間[がはもをの]?\s*$/u;
+const costSubject = /(?:費用|費|料金|金額|売上(?:高)?|コスト)[がはもをの]?\s*$/u;
+const counts = /(?<![0-9０-９])[0-9０-９]+(?:[.．][0-9０-９]+)?\s*(?:[千万億])?(?:人|名|件|台|社|校|店)/gu;
+const yen = /(?<![0-9０-９])(?:[0-9０-９]+[兆億万千]){0,3}[0-9０-９]+(?:[.．][0-9０-９]+)?\s*[兆億万千]?円/gu;
+// 「4分の1」は変化の割合になりうる。
+const durations = /(?<![0-9０-９])[0-9０-９]+(?:[.．][0-9０-９]+)?\s*(?:時間|分(?!の)|秒)/gu;
+
+function evidenceContext(doc, sentence, index, between, windowChars, checkUnits) {
+  // 同じ段落や同じリスト項目の中だけで、前後の説明を手掛かりにする。
+  const block = doc.structureBlocks[sentence.structureBlockIndex];
+  const start = Math.max(block.start, sentence.start - windowChars);
+  const end = Math.min(block.end, sentence.end + windowChars);
+  const text = doc.maskedText.slice(start, end);
+  if (!checkUnits) return text;
+  const before = doc.adjacency.before(index, { minSourceOffset: sentence.start, maxViewChars: 24 });
+  const subject = between.trim() || before.text;
+  if (timeSubject.test(subject)) return text.replace(counts, ' ').replace(yen, ' ');
+  if (costSubject.test(subject)) return text.replace(counts, ' ').replace(durations, ' ');
+  return text;
 }
 
 export const rule = {
@@ -167,10 +184,8 @@ export const rule = {
         // 引用内なら除外
         if (inQuotedSpan(sentenceText, relativeIndex)) continue;
 
-        // 文＋前後 windowChars に証拠 (数値・期間・対比・出典) があれば除外
-        const docStart = Math.max(0, sentence.start - windowChars);
-        const docEnd = Math.min(doc.maskedText.length, sentence.end + windowChars);
-        const contextText = doc.maskedText.slice(docStart, docEnd);
+        const contextText = evidenceContext(doc, sentence, index, between, windowChars,
+          options.numericPatterns === numericPatterns && options.comparisonPatterns === comparisonPatterns);
 
         if (evidenceRegex && evidenceRegex.test(contextText)) continue;
         if (hasEvidenceMarker(contextText)) continue;

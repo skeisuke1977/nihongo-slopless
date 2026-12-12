@@ -87,7 +87,13 @@ function isSameSection(a, b) {
   return a && b && a.structureSectionIndex === b.structureSectionIndex;
 }
 
-function nearbyContext(doc, sentence, sentenceIndex, windowChars) {
+// 「参加者は」の「参加」は宛先。「参加方法」「参加者名簿」「参加者を」は
+// 確認対象になり得るので残す。宛先を除くのは依頼のある文の照合時だけ。
+const readerRole = /(?:参加|提出|申請|登録|予約|回答|送信|受付|記入|入力|連絡|支払)(?:希望|予定|担当)?者|担当者/gu;
+const addressTitle = /^(?:の(?:方々?|皆様|皆さま|皆さん|みなさま)|各位|様)/u;
+const addressParticle = /^(?:は|も|には|へ(?!の)|におかれましては|と(?=[一-龯]{1,6}者は))/u;
+
+function nearbyContext(doc, sentence, sentenceIndex, windowChars, skipAddressees) {
   let start = sentence.start;
   let end = sentence.end;
 
@@ -101,7 +107,17 @@ function nearbyContext(doc, sentence, sentenceIndex, windowChars) {
     end = Math.min(next.end, sentence.end + windowChars);
   }
 
-  return doc.maskedText.slice(start, end);
+  if (!skipAddressees) return doc.maskedText.slice(start, end);
+  const body = sentence.text.replace(readerRole, (role, offset) => {
+    const after = doc.adjacency.after(sentence.start + offset + role.length, {
+      maxSourceOffset: sentence.end, maxViewChars: 18,
+    });
+    const suffix = after.text.trimStart();
+    const rest = suffix.replace(addressTitle, '');
+    const salutation = rest !== suffix && /^[ \t]*[、,：:\r\n]/u.test(rest);
+    return salutation || addressParticle.test(rest.trimStart()) ? ' ' : role;
+  });
+  return doc.maskedText.slice(start, sentence.start) + body + doc.maskedText.slice(sentence.end, end);
 }
 
 function hasConcreteContext(text, concreteRegex) {
@@ -134,10 +150,13 @@ export const rule = {
       const sentence = doc.sentences[sentenceIndex];
       if (sentence.structureKind === 'quote') continue;
 
-      const contextText = nearbyContext(doc, sentence, sentenceIndex, contextWindowChars);
+      const requests = [...sentence.text.matchAll(requestRegex)];
+      if (requests.length === 0) continue;
+      const contextText = nearbyContext(doc, sentence, sentenceIndex, contextWindowChars,
+        options.concreteContextPatterns === concreteContextPatterns);
       if (hasConcreteContext(contextText, concreteRegex)) continue;
 
-      for (const match of sentence.text.matchAll(requestRegex)) {
+      for (const match of requests) {
         if (isInsideJapaneseInlineQuote(sentence.text, match.index)) continue;
 
         findings.push({

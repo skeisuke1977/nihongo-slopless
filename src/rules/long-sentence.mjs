@@ -64,6 +64,14 @@ function stripHtmlTags(text) {
   return text.replace(/<\/?[a-zA-Z][^>]*>/gu, '');
 }
 
+// 項目の先頭にあるリスト記号だけを計測から外す。2文目の負号や番号は本文。
+// 原文上の指摘範囲には従来どおり記号を含める。
+function sentenceBody(doc, sentence) {
+  const block = doc.structureBlocks?.[sentence.structureBlockIndex];
+  if (block?.kind !== 'list' || sentence.rawStart !== block.start) return sentence.text;
+  return sentence.text.replace(/^(?:[-+*]|\d+[.)])(?=\s)/u, '');
+}
+
 export const rule = {
   id: 'long-sentence',
   defaultSeverity: 'warning',
@@ -73,7 +81,7 @@ export const rule = {
   run({ doc, options }) {
     const findings = [];
     for (const sentence of doc.sentences) {
-      const proseText = stripMediaWikiArtifacts(stripHtmlTags(stripInlineUrls(sentence.text)));
+      const proseText = stripMediaWikiArtifacts(stripHtmlTags(stripInlineUrls(sentenceBody(doc, sentence))));
       const len = visibleLength(proseText);
       if (len > options.maxChars) {
         findings.push({
